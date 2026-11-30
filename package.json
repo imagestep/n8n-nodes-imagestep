@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-imagestep",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "ImageStep for n8n — the image step for your automations: generate, edit, remove background, upscale, resize, convert and read metadata as one node, plus a webhook trigger for finished jobs.",
   "license": "MIT",
   "author": {
@@ -36,11 +36,11 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
-    "@vitest/coverage-v8": "^5.1.0",
-    "n8n-workflow": "^2.16.0",
+    "@vitest/coverage-v8": "^5.1.1",
+    "n8n-workflow": "^2.49.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.1"
   },
   "peerDependencies": {
     "n8n-workflow": "*"

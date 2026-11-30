@@ -41,6 +41,8 @@ export type Failure = Error & {
   job?: Job;
   itemIndex?: number;
   cause?: unknown;
+  /** Which of the node's own checks stopped the item, when one did ({@link LOCAL_CHECKS}) — never sent with any value. */
+  check?: LocalCheck;
 };
 
 /**
@@ -55,6 +57,7 @@ export function asNodeError(ctx: Context, error: unknown, itemIndex?: number): F
   const wrapped: Failure = new NodeOperationError(ctx.getNode(), error instanceof Error ? error : String(error), { itemIndex });
   if (raw.code !== undefined) wrapped.code = raw.code;
   if (typeof raw.retryable === "boolean") wrapped.retryable = raw.retryable;
+  if (raw.check !== undefined) wrapped.check = raw.check;
   return wrapped;
 }
 
@@ -70,7 +73,7 @@ export const CREDENTIAL = "imageStepApi";
 // Every request this package makes names it, the credential test included (imagestep#722): the service logs it, so a key
 // whose only calls are GET /usage says it was this node's credential test. A literal because n8n's rules give a community
 // node no file access to read package.json at run time; the node and credential tests hold it to the package's version.
-export const USER_AGENT = "n8n-nodes-imagestep/0.1.11";
+export const USER_AGENT = "n8n-nodes-imagestep/0.1.12";
 const DEFAULT_BASE_URL = "https://api.imagestep.dev";
 const TERMINAL = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
 
@@ -131,12 +134,39 @@ export function idempotencyKey(ctx: Context, method: string, path: string, body:
 }
 
 /**
+ * The checks the node makes itself, before anything of the item is sent (imagestep#1036) — a closed set of codes, and
+ * the service keeps exactly this set (`ApiKeyService.LOCAL_CHECKS`; `test/caller-contexts.test.js` holds the two equal).
+ * An execution these stop ends with one more catalogue read, marked `execute-failed:<code>` ({@link reportLocalFailure}):
+ * the code says which check it was, and nothing of what the item held goes with it.
+ */
+export const LOCAL_CHECKS = [
+  "no-binary", // Input Binary File (or Asset → Upload) and the item carries no file under Binary Property
+  "input-none-needs-image", // Input None on an op that works on an image it is given
+  "prompt-empty", // generate / edit with an empty Prompt
+  "bad-json", // Parameters is not a JSON object
+  "asset-ids-empty", // Asset → Publish with no Asset IDs
+  "asset-ids-malformed", // Asset IDs holding something that is not ast_… ids
+  "preset-prompt-unused", // a Prompt on a preset with no one AI step to put it on
+  "preset-no-input", // a preset run with no input image and Input not None
+  "op-missing", // Op left empty
+  "preset-missing", // Preset left empty
+  "unsupported" // a Resource / Operation pair this release does not know
+] as const;
+export type LocalCheck = (typeof LOCAL_CHECKS)[number];
+
+/** `error`, marked as stopped by the node's own check `check` ({@link LOCAL_CHECKS}). */
+export function localCheck<E extends Error>(error: E, check: LocalCheck): E {
+  return Object.assign(error, { check });
+}
+
+/**
  * Why the node read the op catalogue, sent as `X-ImageStep-Context` (imagestep#873): `execute` — once at the start of
  * every execution, before any check of its own — or `load-options`, a dropdown being filled. The service puts it on
  * its usage line, so "executed, then failed inside n8n" (an `execute` read and no POST after it) is told apart from
- * "opened the node, never executed it" (only `load-options` reads). Nothing else goes with it.
+ * "opened the node, never executed it" (only `load-options` reads). And `execute-failed:<code>` (#1036), the read an
+ * execution ends with when one of the node's own checks stopped it, which says which. Nothing else goes with it.
  */
-export type CallerContext = "execute" | "load-options";
+export type CallerContext = "execute" | "load-options" | `execute-failed:${LocalCheck}`;
 
 /**
  * Which n8n instance is calling, as `X-ImageStep-Instance`: a SHA-256 of the instance's id, never the id itself. ImageStep
@@ -164,7 +194,7 @@ async function baseUrl(ctx: Context): Promise<string> {
  * @param ctx n8n function context
  * @param path `/api/v1/...`
  * @param opts `itemIndex` — the input item this write is for, which the key is derived from ({@link idempotencyKey});
- *   `context` — why a catalogue is read ({@link CallerContext})
+ *   `context` — why a catalogue is read ({@link CallerContext}); `once` — sent once, never retried
  */
 async function apiRequest<T = unknown>(
   ctx: Context,
@@ -177,6 +207,7 @@ async function apiRequest<T = unknown>(
     itemIndex?: number;
     timeoutMs?: number;
     context?: CallerContext;
+    once?: boolean;
   } = {}
 ): Promise<{ data: T; meta?: PageMeta; replayed: boolean }> {
   const isWrite = method !== "GET" && method !== "HEAD";
@@ -194,7 +225,7 @@ async function apiRequest<T = unknown>(
   };
   if (opts.body !== undefined) request.body = opts.body;
   if (opts.timeoutMs) request.timeout = opts.timeoutMs;
-  return withRetries(async () => {
+  const send = async () => {
     const res = await ctx.helpers.httpRequestWithAuthentication.call(ctx, CREDENTIAL, request);
     const status = Number(res.statusCode);
     const json = parseBody(res.body);
@@ -207,7 +238,8 @@ async function apiRequest<T = unknown>(
       };
     }
     throw toNodeApiError(ctx, status, json, `${method} ${path}`, res.headers);
-  });
+  };
+  return opts.once ? send() : withRetries(send);
 }
 
 /**
@@ -348,10 +380,13 @@ export function requireBinary(ctx: IExecuteFunctions, itemIndex: number, propert
       from === "upload"
         ? `Asset → Upload reads the binary property '${property}', but the incoming item has none`
         : `Input is set to Binary File but the incoming item has no binary property '${property}'`;
-    throw new NodeOperationError(ctx.getNode(), message, {
-      itemIndex,
-      description: [...ways, `If the previous node does output a file under another name, set Binary Property to that name.`].join(" ")
-    });
+    throw localCheck(
+      new NodeOperationError(ctx.getNode(), message, {
+        itemIndex,
+        description: [...ways, `If the previous node does output a file under another name, set Binary Property to that name.`].join(" ")
+      }),
+      "no-binary"
+    );
   }
 }
 
@@ -739,6 +774,22 @@ export async function downloadOutput(ctx: Context, asset: Asset): Promise<{ buff
 
 export async function listOps(ctx: Context, context: CallerContext): Promise<OpEntry[]> {
   return (await apiRequest<OpEntry[] | null>(ctx, "GET", "/api/v1/ops", { context })).data || [];
+}
+
+/**
+ * The read an execution ends with when one of the node's own checks stopped it (imagestep#1036): the catalogue again,
+ * marked `execute-failed:<check>`. The `execute` read went out before any check ran (#873), so the service saw that an
+ * execution happened but not what stopped it — and the two people this was written for executed three times and one
+ * time, never got past a check, and left. `GET /api/v1/ops` because it is a public path: the line is written for a
+ * valid key and nothing is counted on it. Sent once, never retried — on a 429 it waits for no one — and whatever happens
+ * to it is swallowed: the execution's own error is the answer the user gets.
+ */
+export async function reportLocalFailure(ctx: Context, check: LocalCheck): Promise<void> {
+  try {
+    await apiRequest(ctx, "GET", "/api/v1/ops", { context: `execute-failed:${check}`, once: true, timeoutMs: 5000 });
+  } catch {
+    // the report is a trace for the service, never a second failure for the user
+  }
 }
 
 /** A preset as the dropdown shows it — and its steps, which say whether it takes a prompt (#1031). */

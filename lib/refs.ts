@@ -1,4 +1,5 @@
 import type { IDataObject } from "n8n-workflow";
+import { localCheck } from "./api";
 
 /**
  * Asset-by-reference output shapes — the same `assetRef` / `jobRef` the MCP server returns
@@ -197,7 +198,7 @@ export function buildOpJobBody({
   collection?: string;
   retentionDays?: number | string;
 }): JobBody {
-  if (!op) throw new TypeError("op is required");
+  if (!op) throw localCheck(new TypeError("op is required"), "op-missing");
   const body: JobBody = { op };
   const ids = normaliseIds(assetIds);
   if (ids.length) body.assetIds = ids;
@@ -245,9 +246,9 @@ export function buildPresetJobBody({
   count?: number | string;
   fromPrompt?: boolean;
 }): JobBody {
-  if (!presetId) throw new TypeError("presetId is required");
+  if (!presetId) throw localCheck(new TypeError("presetId is required"), "preset-missing");
   const ids = normaliseIds(assetIds);
-  if (!ids.length && !imageCount && !fromPrompt) throw new TypeError("at least one asset id is required");
+  if (!ids.length && !imageCount && !fromPrompt) throw localCheck(new TypeError("at least one asset id is required"), "preset-no-input");
   const body: JobBody = { presetId: pinVersion(presetId, version), assetIds: ids };
   if (imageCount) body.imageCount = imageCount;
   if (prompt) body.prompt = prompt;
@@ -279,6 +280,6 @@ export function parseParameters(value: unknown): IDataObject | undefined {
     const parsed: unknown = JSON.parse(String(value));
     return parsed && typeof parsed === "object" ? (parsed as IDataObject) : undefined;
   } catch (cause) {
-    throw new TypeError("Parameters must be a JSON object", { cause });
+    throw localCheck(new TypeError("Parameters must be a JSON object", { cause }), "bad-json");
   }
 }

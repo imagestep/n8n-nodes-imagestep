@@ -20,6 +20,16 @@ function afterCatalogue(ctx) {
   return rest;
 }
 
+/**
+ * A local failure's whole trace (#1036): the execution's catalogue read, then one more read saying which of the node's
+ * own checks stopped it — and nothing else. Returns that read's `X-ImageStep-Context`.
+ */
+function stoppedBy(ctx) {
+  const rest = afterCatalogue(ctx);
+  expect(rest.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual(["GET /api/v1/ops"]);
+  return rest[0].headers["X-ImageStep-Context"];
+}
+
 /** Routes for the whole upload flow: stage → PUT → finish → poll (PROCESSING once, then DONE). */
 function uploadRoutes(seen) {
   let polls = 0;
@@ -334,7 +344,7 @@ describe("ImageStep node — Operation → Run", () => {
       // The binary still has to be there, as it would for the run.
       const missing = fakeContext({ routes: jobRoutes({}), binary: {}, params: { ...params, inputMode: "binary", dryRun: true } });
       await expect(new ImageStep().execute.call(missing)).rejects.toThrow(/has no binary property 'data'/);
-      expect(afterCatalogue(missing)).toEqual([]);
+      expect(stoppedBy(missing)).toBe("execute-failed:no-binary");
     }
   });
 
@@ -476,7 +486,7 @@ describe("an item with no file (#852)", () => {
     });
   });
 
-  it("with every default, sends only the execution's catalogue read, then stops saying where the image should come from", async () => {
+  it("with every default, sends the execution's catalogue read and the check that stopped it, and says where the image should come from", async () => {
     const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults() });
     const error = await new ImageStep().execute.call(ctx).catch((e) => e);
     expect(error.constructor.name).toBe("NodeOperationError");
@@ -485,9 +495,12 @@ describe("an item with no file (#852)", () => {
     expect(error.description).toContain("set Input to Asset IDs");
     expect(error.description).toContain("Response Format: File");
     expect(error.description).toContain("choose the generate op");
-    expect(ctx.calls).toHaveLength(1);
+    expect(ctx.calls).toHaveLength(2);
     expect(ctx.calls[0]).toMatchObject({ via: "auth", method: "GET", url: "https://api.test/api/v1/ops" });
     expect(ctx.calls[0].headers["X-ImageStep-Context"]).toBe("execute");
+    // #1036: the execution ends with one more read, which says it was the missing file that stopped it.
+    expect(ctx.calls[1]).toMatchObject({ via: "auth", method: "GET", url: "https://api.test/api/v1/ops" });
+    expect(ctx.calls[1].headers["X-ImageStep-Context"]).toBe("execute-failed:no-binary");
   });
 
   it("the same with Store Result on or Dry Run: the job path asks the same question first", async () => {
@@ -495,7 +508,7 @@ describe("an item with no file (#852)", () => {
       const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults(changed) });
       const error = await new ImageStep().execute.call(ctx).catch((e) => e);
       expect(error.message).toMatch(/^Input is set to Binary File/);
-      expect(afterCatalogue(ctx)).toEqual([]);
+      expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
     }
   });
 
@@ -514,7 +527,7 @@ describe("an item with no file (#852)", () => {
       const error = await new ImageStep().execute.call(ctx).catch((e) => e);
       expect(error.message).toBe("Input is set to Binary File but the incoming item has no binary property 'data'");
       expect(error.description).toContain("Asset → Upload From URL");
-      expect(afterCatalogue(ctx)).toEqual([]);
+      expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
     }
   });
 
@@ -523,13 +536,13 @@ describe("an item with no file (#852)", () => {
     const fromPreset = await new ImageStep().execute.call(preset).catch((e) => e);
     expect(fromPreset.message).toMatch(/^Input is set to Binary File/);
     expect(fromPreset.description).toContain("set Input to None");
-    expect(afterCatalogue(preset)).toEqual([]);
+    expect(stoppedBy(preset)).toBe("execute-failed:no-binary");
 
     const upload = fakeContext({ routes: uploadRoutes({}), params: editorDefaults({ resource: "asset", operation: "upload" }) });
     const fromUpload = await new ImageStep().execute.call(upload).catch((e) => e);
     expect(fromUpload.message).toBe("Asset → Upload reads the binary property 'data', but the incoming item has none");
     expect(fromUpload.description).toContain("HTTP Request node with Response Format: File");
-    expect(afterCatalogue(upload)).toEqual([]);
+    expect(stoppedBy(upload)).toBe("execute-failed:no-binary");
   });
 });
 
@@ -548,7 +561,7 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
       expect(error.message).toBe("Input is set to None, but 'remove_bg' works on an image you give it");
       expect(error.description).toContain("set Op to generate and put the text in Prompt");
       expect(error.description).toContain("set Input to Binary File");
-      expect(afterCatalogue(ctx)).toEqual([]);
+      expect(stoppedBy(ctx)).toBe("execute-failed:input-none-needs-image");
     }
   });
 
@@ -558,7 +571,7 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
       ctx.continueOnFail = () => true;
       const [out] = await new ImageStep().execute.call(ctx);
       expect(out[0].json.error).toBe(`Input is set to None, but '${op}' works on an image you give it`);
-      expect(afterCatalogue(ctx)).toEqual([]);
+      expect(stoppedBy(ctx)).toBe("execute-failed:input-none-needs-image");
     }
   });
 
@@ -589,7 +602,7 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
       expect(error.message).toBe(`Asset IDs takes ImageStep asset IDs (ast_…), but got: ${chat.slice(0, 60)}…`);
       expect(error.description).toContain("{{ $json.assetId }}");
       expect(error.description).toContain("set Op to generate, Input to None, and put the text in Prompt");
-      expect(afterCatalogue(ctx)).toEqual([]);
+      expect(stoppedBy(ctx)).toBe("execute-failed:asset-ids-malformed");
     }
   });
 
@@ -607,13 +620,13 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
     expect(fromPreset.message).toBe("Asset IDs takes ImageStep asset IDs (ast_…), but got: ast_1, job_2");
     expect(fromPreset.description).toContain("set Input to None");
     expect(fromPreset.description).not.toContain("set Op to generate");
-    expect(afterCatalogue(preset)).toEqual([]);
+    expect(stoppedBy(preset)).toBe("execute-failed:asset-ids-malformed");
 
     const publish = fakeContext({ routes: jobRoutes({}), params: { resource: "asset", operation: "publish", assetIds: chat } });
     const fromPublish = await new ImageStep().execute.call(publish).catch((e) => e);
     expect(fromPublish.message).toMatch(/^Asset IDs takes ImageStep asset IDs/);
     expect(fromPublish.description).not.toMatch(/generate|Input to None/);
-    expect(afterCatalogue(publish)).toEqual([]);
+    expect(stoppedBy(publish)).toBe("execute-failed:asset-ids-malformed");
   });
 
   it("an empty Prompt on generate or edit — an expression that resolved to nothing — stops, naming chatInput", async () => {
@@ -625,7 +638,7 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
       const error = await new ImageStep().execute.call(ctx).catch((e) => e);
       expect(error.message).toBe(`Prompt is empty, and '${op}' needs one`);
       expect(error.description).toContain("{{ $json.chatInput }}");
-      expect(afterCatalogue(ctx)).toEqual([]);
+      expect(stoppedBy(ctx)).toBe("execute-failed:prompt-empty");
     }
   });
 
@@ -636,6 +649,105 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
       await new ImageStep().execute.call(ctx);
       expect(seen.job).toEqual({ op: "remove_bg", assetIds: ["ast_x", "ast_y"] });
     }
+  });
+});
+
+// imagestep#1036 — two new users executed (three times, once), were stopped by the node's own checks every time, and
+// left; the service had their `execute` reads and nothing else, because that read goes out before any check runs. An
+// execution a check stops now ends with one more catalogue read, `execute-failed:<check>`, from a closed set of codes.
+describe("an execution one of the node's own checks stopped says which check (#1036)", () => {
+  const failedReads = (ctx) => ctx.calls.filter((c) => String(c.headers?.["X-ImageStep-Context"]).startsWith("execute-failed"));
+
+  it("every default (Binary File, no file) → no-binary", async () => {
+    const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults() });
+    await new ImageStep().execute.call(ctx).catch((e) => e);
+    expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
+  });
+
+  it("Input None with Op left on remove_bg → input-none-needs-image; generate with an empty Prompt → prompt-empty", async () => {
+    const none = fakeContext({ routes: jobRoutes({}), params: editorDefaults({ inputMode: "none" }) });
+    await new ImageStep().execute.call(none).catch((e) => e);
+    expect(stoppedBy(none)).toBe("execute-failed:input-none-needs-image");
+
+    const empty = fakeContext({ routes: jobRoutes({}), params: editorDefaults({ op: "generate", inputMode: "none", prompt: "" }) });
+    await new ImageStep().execute.call(empty).catch((e) => e);
+    expect(stoppedBy(empty)).toBe("execute-failed:prompt-empty");
+  });
+
+  it("the read carries the code and nothing the item held: no prompt, no parameters, no property or file name", async () => {
+    const held = { prompt: "a lighthouse 7f3a", parameters: '{"width": 7731}', binaryProperty: "scan_7f3a", collection: "trip_7f3a" };
+    const ctx = fakeContext({
+      routes: jobRoutes({}),
+      params: editorDefaults({ op: "edit", ...held, options: { collection: held.collection } }),
+      binary: { other: { buffer: png, fileName: "holiday_7f3a.png", mimeType: "image/png" } }
+    });
+    await new ImageStep().execute.call(ctx).catch((e) => e);
+    expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
+    const [read] = failedReads(ctx);
+    expect(read.qs).toBeUndefined();
+    expect(read.body).toBeUndefined();
+    const sent = JSON.stringify(read);
+    for (const value of ["7f3a", "7731", "lighthouse", "holiday"]) expect(sent).not.toContain(value);
+  });
+
+  it("Parameters that do not parse → bad-json, on the job path too", async () => {
+    const ctx = fakeContext({
+      routes: jobRoutes({}),
+      params: editorDefaults({ op: "upscale", inputMode: "assetIds", assetIds: "ast_1", parameters: "{scale: 2", storeResult: true })
+    });
+    const error = await new ImageStep().execute.call(ctx).catch((e) => e);
+    expect(error.message).toMatch(/Parameters must be a JSON object/);
+    expect(stoppedBy(ctx)).toBe("execute-failed:bad-json");
+  });
+
+  it("several items stopped: one read for the execution, the first stopped item's check — under Continue On Fail too", async () => {
+    const perItem = [
+      { op: "generate", inputMode: "none", prompt: "a red bicycle" }, // runs
+      { op: "remove_bg", inputMode: "none" },
+      { op: "generate", inputMode: "none", prompt: " " }
+    ];
+    const ctx = fakeContext({ routes: jobRoutes({}), items: perItem.map(() => ({ json: {} })) });
+    const defaults = editorDefaults({ storeResult: true, wait: false });
+    ctx.getNodeParameter = (name, i, fallback) => (name in perItem[i] ? perItem[i][name] : name in defaults ? defaults[name] : fallback);
+    ctx.continueOnFail = () => true;
+    const [out] = await new ImageStep().execute.call(ctx);
+    expect(out.map((o) => Boolean(o.json.error))).toEqual([false, true, true]);
+    expect(failedReads(ctx).map((c) => c.headers["X-ImageStep-Context"])).toEqual(["execute-failed:input-none-needs-image"]);
+    expect(ctx.calls.at(-1)).toBe(failedReads(ctx)[0]); // after every item, not beside them
+  });
+
+  it("an item the service refused was not stopped by a check: no such read", async () => {
+    const ctx = fakeContext({
+      routes: {
+        ...jobRoutes({}),
+        "POST /api/v1/jobs": () => fail(400, { code: "invalid_param", param: "assetIds", message: "no such asset", retryable: false })
+      },
+      params: editorDefaults({ inputMode: "assetIds", assetIds: "ast_1", storeResult: true, wait: false })
+    });
+    const error = await new ImageStep().execute.call(ctx).catch((e) => e);
+    expect(error.code).toBe("invalid_param");
+    expect(failedReads(ctx)).toEqual([]);
+  });
+
+  it("a read that fails changes nothing: the check's own error stands, and it is sent once, never retried", async () => {
+    for (const answer of [
+      () => fail(503, { code: "unavailable", message: "down", retryable: true }),
+      () => Promise.reject(new Error("ECONNRESET"))
+    ]) {
+      const ctx = fakeContext({
+        routes: { ...jobRoutes({}), "GET /api/v1/ops": (req) => (req.headers["X-ImageStep-Context"] === "execute" ? ok([]) : answer()) },
+        params: editorDefaults()
+      });
+      const error = await new ImageStep().execute.call(ctx).catch((e) => e);
+      expect(error.message).toBe("Input is set to Binary File but the incoming item has no binary property 'data'");
+      expect(error.check).toBe("no-binary");
+      expect(failedReads(ctx)).toHaveLength(1);
+    }
+  });
+
+  it("every code is a value of the closed set the service keeps; none carries anything but [a-z-]", () => {
+    expect(api.LOCAL_CHECKS.length).toBe(new Set(api.LOCAL_CHECKS).size);
+    for (const check of api.LOCAL_CHECKS) expect(check).toMatch(/^[a-z]+(-[a-z]+)*$/);
   });
 });
 
@@ -725,8 +837,9 @@ describe("ImageStep node — Preset, Job, Asset", () => {
       expect(error.description).toContain("pick a generate or edit preset");
       expect(seen.job).toBeUndefined();
       const rest = afterCatalogue(ctx);
-      expect(rest.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual(["GET /api/v1/presets/web-optimize"]);
+      expect(rest.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual(["GET /api/v1/presets/web-optimize", "GET /api/v1/ops"]);
       expect(rest[0].headers["X-ImageStep-Context"]).toBe("execute");
+      expect(rest[1].headers["X-ImageStep-Context"]).toBe("execute-failed:preset-prompt-unused");
     });
 
     it("several steps + Prompt → stops the same way; the preset is read at the Version the run pins", async () => {

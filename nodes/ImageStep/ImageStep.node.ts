@@ -137,6 +137,8 @@ export class ImageStep implements INodeType {
     };
     const results: INodeExecutionData[][] = new Array(items.length);
     let failure = null as Failure | null;
+    // The first item (in item order) one of the node's own checks stopped, Continue On Fail or not (#1036).
+    let stopped = null as { item: number; check: api.LocalCheck } | null;
     let next = 0;
 
     // A pool of ITEM_CONCURRENCY workers over the items; the output keeps item order and each row's pairedItem.
@@ -147,6 +149,8 @@ export class ImageStep implements INodeType {
           results[i] = (await runOne(this, resource, operation, i, lanes)).map((item) => ({ ...item, pairedItem: { item: i } }));
         } catch (error) {
           if (error === NOT_STARTED) continue;
+          const check = (error as Failure).check;
+          if (check && (!stopped || i < stopped.item)) stopped = { item: i, check };
           if (this.continueOnFail()) {
             const failed = error as Failure;
             // Wait Seconds ran out (#570): the job is still running, so the row is its handle, flagged `timedOut` — the
@@ -178,6 +182,9 @@ export class ImageStep implements INodeType {
     };
     await Promise.all(Array.from({ length: Math.min(ITEM_CONCURRENCY, items.length) }, worker));
     await catalogue.catch(() => {}); // the execution ends with its read answered, a local failure included
+    // That read went out before any check ran, so it cannot say what stopped the execution: one more does, with the
+    // check's code and nothing else — once per execution, however many items stopped (#1036).
+    if (stopped) await api.reportLocalFailure(this, stopped.check);
     if (failure) throw failure;
     return [results.flat().filter(Boolean)];
   }
@@ -201,20 +208,26 @@ async function runOne(ctx: IExecuteFunctions, resource: string, operation: strin
     // Input None on an op that needs an image stops here, whatever Store Result and Dry Run say (#901): the job could
     // only be refused for its missing asset id, which said nothing to someone who meant to draw from a prompt.
     if (inputMode === "none" && NEEDS_IMAGE_OPS.includes(op)) {
-      throw new NodeOperationError(ctx.getNode(), `Input is set to None, but '${op}' works on an image you give it`, {
-        itemIndex: i,
-        description:
-          "To draw an image from text, set Op to generate and put the text in Prompt. To process an image, set Input to Binary File (a file the previous node outputs) or Asset IDs (images already in ImageStep)."
-      });
+      throw api.localCheck(
+        new NodeOperationError(ctx.getNode(), `Input is set to None, but '${op}' works on an image you give it`, {
+          itemIndex: i,
+          description:
+            "To draw an image from text, set Op to generate and put the text in Prompt. To process an image, set Input to Binary File (a file the previous node outputs) or Asset IDs (images already in ImageStep)."
+        }),
+        "input-none-needs-image"
+      );
     }
     // An empty Prompt is the same kind of request (#901): the service refuses generate and edit without one. Most often it
     // is an expression that resolved to nothing for this item, so the hint names the field a Chat Trigger puts its text in.
     if (PROMPT_REQUIRED_OPS.includes(op) && !String(ctx.getNodeParameter("prompt", i, "") ?? "").trim()) {
-      throw new NodeOperationError(ctx.getNode(), `Prompt is empty, and '${op}' needs one`, {
-        itemIndex: i,
-        description:
-          "Put the text in Prompt — what to draw, or the edit instruction. If Prompt is an expression, check that it resolves to text for this item: after a Chat Trigger, the message is {{ $json.chatInput }}."
-      });
+      throw api.localCheck(
+        new NodeOperationError(ctx.getNode(), `Prompt is empty, and '${op}' needs one`, {
+          itemIndex: i,
+          description:
+            "Put the text in Prompt — what to draw, or the edit instruction. If Prompt is an expression, check that it resolves to text for this item: after a Chat Trigger, the message is {{ $json.chatInput }}."
+        }),
+        "prompt-empty"
+      );
     }
     if (!ctx.getNodeParameter("storeResult", i, false) && !ctx.getNodeParameter("dryRun", i, false)) {
       // An item with no file stops here (#852): nothing it could run needs the service, so the execution's catalogue
@@ -310,7 +323,8 @@ async function runQueued(
     }
     if (operation === "publish") {
       const ids = assetIdsField(ctx, i, "publish");
-      if (!ids.length) throw new NodeOperationError(ctx.getNode(), "Asset IDs is empty", { itemIndex: i });
+      if (!ids.length)
+        throw api.localCheck(new NodeOperationError(ctx.getNode(), "Asset IDs is empty", { itemIndex: i }), "asset-ids-empty");
       return (await api.publishAssets(ctx, ids, { itemIndex: i })).map((a) => ({ json: assetRef(a) }));
     }
   }
@@ -343,24 +357,30 @@ async function runQueued(
     if (String(p("prompt", "") ?? "").trim()) {
       const slot = presetPromptSlot(await lanes.presetSteps(ref));
       if (slot === "none" || slot === "several") {
-        throw new NodeOperationError(
-          ctx.getNode(),
-          slot === "none"
-            ? `Preset '${ref}' has no AI step, so Prompt has nothing to replace`
-            : `Preset '${ref}' runs several steps, so Prompt has no one step to replace`,
-          {
-            itemIndex: i,
-            description:
-              slot === "none"
-                ? "Clear Prompt to run the preset as it is saved, or pick a generate or edit preset — the Preset list marks the ones that take a prompt."
-                : "Clear Prompt to run the prompts saved on the preset's steps, or change the prompt on the step itself, in the console's preset editor."
-          }
+        throw api.localCheck(
+          new NodeOperationError(
+            ctx.getNode(),
+            slot === "none"
+              ? `Preset '${ref}' has no AI step, so Prompt has nothing to replace`
+              : `Preset '${ref}' runs several steps, so Prompt has no one step to replace`,
+            {
+              itemIndex: i,
+              description:
+                slot === "none"
+                  ? "Clear Prompt to run the preset as it is saved, or pick a generate or edit preset — the Preset list marks the ones that take a prompt."
+                  : "Clear Prompt to run the prompts saved on the preset's steps, or change the prompt on the step itself, in the console's preset editor."
+            }
+          ),
+          "preset-prompt-unused"
         );
       }
     }
     const { assetIds, imageCount } = await resolveInputAssets(ctx, i, options);
     if (!assetIds.length && !imageCount && !fromPrompt)
-      throw new NodeOperationError(ctx.getNode(), "A preset needs at least one input asset", { itemIndex: i });
+      throw api.localCheck(
+        new NodeOperationError(ctx.getNode(), "A preset needs at least one input asset", { itemIndex: i }),
+        "preset-no-input"
+      );
     return runJob(
       ctx,
       i,
@@ -384,7 +404,7 @@ async function runQueued(
     return finish(ctx, job, { publish: p("publish", true), download: p("downloadOutput", false), itemIndex: i });
   }
 
-  throw new NodeOperationError(ctx.getNode(), `Unsupported: ${resource}.${operation}`, { itemIndex: i });
+  throw api.localCheck(new NodeOperationError(ctx.getNode(), `Unsupported: ${resource}.${operation}`, { itemIndex: i }), "unsupported");
 }
 
 /**
@@ -452,10 +472,13 @@ function assetIdsField(ctx: IExecuteFunctions, i: number, use: "op" | "preset" |
     ...(use === "op" ? ["To draw an image from text, set Op to generate, Input to None, and put the text in Prompt."] : []),
     ...(use === "preset" ? ["A preset whose first step is generate starts from a prompt: set Input to None."] : [])
   ];
-  throw new NodeOperationError(ctx.getNode(), `Asset IDs takes ImageStep asset IDs (ast_…), but got: ${shown}`, {
-    itemIndex: i,
-    description: ways.join(" ")
-  });
+  throw api.localCheck(
+    new NodeOperationError(ctx.getNode(), `Asset IDs takes ImageStep asset IDs (ast_…), but got: ${shown}`, {
+      itemIndex: i,
+      description: ways.join(" ")
+    }),
+    "asset-ids-malformed"
+  );
 }
 
 /**

@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/),
 and before 1.0 a minor version may change the interface.
 
+## 0.1.12 — 2026-11-30
+
+### Changed
+
+- An execution that one of the node's own checks stops — no file under Binary Property, Input None on an op that needs
+  an image, an empty Prompt, Parameters that are not JSON, Asset IDs that are not `ast_…` ids, and the like — ends with
+  one more read of the op catalogue (`GET /api/v1/ops`), marked `X-ImageStep-Context: execute-failed:<check>`. The
+  check is a fixed code such as `no-binary` or `prompt-empty`; no parameter value, file name or prompt goes with it.
+  ImageStep's usage log keeps the code, so support can see which check stopped a run, where 0.1.6–0.1.11 showed only
+  that an execution had started. One read per execution, however many items were stopped (the first stopped item's
+  check), sent once and never retried; if it fails, the node's own error is unchanged.
+
 ## 0.1.11 — 2026-11-25
 
 ### Fixed
