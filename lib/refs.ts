@@ -130,7 +130,7 @@ export function jobRef(job: Job, outputs?: Asset[]): IDataObject {
     status: i.status,
     sourceAssetId: i.sourceAssetId,
     resultAssetId: i.resultAssetId,
-    // Made from a JPEG XL DNG's embedded camera JPEG, not its sensor data (imagestep#990): a branch can tell the two apart.
+    // Made from a JPEG XL DNG's embedded rendering (camera JPEG or JPEG XL preview), not its sensor data (imagestep#990): a branch can tell the two apart.
     downgrade: i.downgrade,
     error: i.error || undefined,
     errorCode: i.errorCode,
