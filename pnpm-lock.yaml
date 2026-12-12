@@ -15,8 +15,8 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
       n8n-workflow:
-        specifier: ^2.50.5
-        version: 2.50.5(zod@3.25.76)
+        specifier: ^2.50.6
+        version: 2.50.6(zod@3.25.76)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -99,8 +99,8 @@ packages:
   '@n8n/errors@0.17.0':
     resolution: {integrity: sha512-AUSwsvbAWoII8Jkb2zhhbB7dxYoPgIynynccAcGe4abJ23jkXl5xMuyr7qFEl8PalVv1RjKEICGFAUsD4MsmBw==}
 
-  '@n8n/expression-runtime@0.41.4':
-    resolution: {integrity: sha512-lZcvrw0f/122kb8SryeD3n6Qf0f4Ev70hWKdMohssEeEI4h4F2OPyrapSfD8V7kG5uV9ChxX1dnNgAtDcQ2vkw==}
+  '@n8n/expression-runtime@0.41.5':
+    resolution: {integrity: sha512-kSXOBINaaFophWwXiFay8xZOyeD0YUqtiPQzlY942QbxbVmAG9IQgCUa9WZ7b+nHPrkTT9V0vYA8/NGtbI+0pA==}
 
   '@n8n/tournament@1.17.0':
     resolution: {integrity: sha512-s2rnh+LV+3gA/9ZJkMZy7VNZzFcImsgjuybpRnUwjqGYqLe7YfMiqhVst1FrfjVDJa97j3hPgx4QcQ8a3VJJaw==}
@@ -791,8 +791,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  n8n-workflow@2.50.5:
-    resolution: {integrity: sha512-YKs5GvBATrwJTfdVLHH4c4TnOWEJrVnJO7QNB7IeqUYVA2BPzAUZWbN3fQ5LXidjbpJ/wz5mCRLg3hFtU14bHA==}
+  n8n-workflow@2.50.6:
+    resolution: {integrity: sha512-PJDZOfdIsufSJFZbDjMKbu7KxoU62VgeVg9hBJJ8ZmD+QuK4OMsOClCdQKfKIOBZbPoRDEU7Va5ripPxxsPlHg==}
     peerDependencies:
       zod: 3.25.76
 
@@ -1168,7 +1168,7 @@ snapshots:
     dependencies:
       callsites: 3.1.0
 
-  '@n8n/expression-runtime@0.41.4':
+  '@n8n/expression-runtime@0.41.5':
     dependencies:
       '@jitl/quickjs-wasmfile-release-sync': 0.32.0
       '@n8n/errors': 0.17.0
@@ -1731,12 +1731,12 @@ snapshots:
 
   ms@2.1.3: {}
 
-  n8n-workflow@2.50.5(zod@3.25.76):
+  n8n-workflow@2.50.6(zod@3.25.76):
     dependencies:
       '@codemirror/autocomplete': 6.20.0
       '@n8n/constants': 0.46.0
       '@n8n/errors': 0.17.0
-      '@n8n/expression-runtime': 0.41.4
+      '@n8n/expression-runtime': 0.41.5
       '@n8n/tournament': 1.17.0
       '@n8n/utils': 1.57.0
       ast-types: 0.16.1
