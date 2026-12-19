@@ -9,23 +9,23 @@ importers:
   .:
     devDependencies:
       '@types/node':
-        specifier: ^24.19.4
-        version: 24.19.4
+        specifier: ^24.19.5
+        version: 24.19.5
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
       n8n-workflow:
-        specifier: ^2.50.7
-        version: 2.50.7(zod@3.25.76)
+        specifier: ^2.50.9
+        version: 2.50.9(zod@3.25.76)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
       vite:
         specifier: ^8.4.2
-        version: 8.4.2(@types/node@24.19.4)
+        version: 8.4.2(@types/node@24.19.5)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.19.4))
+        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.19.5))
 
 packages:
 
@@ -37,8 +37,8 @@ packages:
     resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/parser@7.29.18':
-    resolution: {integrity: sha512-4FReFlhYgNWMP0TtJaRKdaaARKakI6Gy6j47eOX5fEqVDO3UyftaxM9vHWvGLgWcX88sYJ8w+3ofHuBTrrpXDA==}
+  '@babel/parser@7.29.19':
+    resolution: {integrity: sha512-zLFoY8ICIT25yZLAN+y6TwE6B2tCqS0N68EKlsIIaF+7l2uYt10aytozcrz8rd3NIyYSJmDPw1cGmsHj0ePprg==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -62,8 +62,8 @@ packages:
   '@codemirror/streamparser@6.0.0':
     resolution: {integrity: sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w==}
 
-  '@codemirror/view@6.44.2':
-    resolution: {integrity: sha512-7yxTh7+iCbxIV9QCJAVlkYjWV/TCHD0zmLIaIR3NOb47YpCWwVUuFUnHwkRC3z+8cXNgeJzrCy4QtlR3fVt5kg==}
+  '@codemirror/view@6.44.3':
+    resolution: {integrity: sha512-mPhbIjcKO7ZM87ewSWnpQzatJgteDP9MQ8SFUtn0rluXiCPPot18Cu1PNlcrg+Ckt0+1uO2L0/2HqTC0eboi+g==}
 
   '@jitl/quickjs-ffi-types@0.32.0':
     resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
@@ -99,14 +99,14 @@ packages:
   '@n8n/errors@0.17.0':
     resolution: {integrity: sha512-AUSwsvbAWoII8Jkb2zhhbB7dxYoPgIynynccAcGe4abJ23jkXl5xMuyr7qFEl8PalVv1RjKEICGFAUsD4MsmBw==}
 
-  '@n8n/expression-runtime@0.41.6':
-    resolution: {integrity: sha512-RJNCRK9e0zMd5QrwGEQhiICB9o7YZcuqVlR39gaPAbJfe3cEyz4nGqt4/utP8EiqEN0vNKXZ3Lbc2Ny+aQUVmw==}
+  '@n8n/expression-runtime@0.41.8':
+    resolution: {integrity: sha512-CJRV4f7S/GlPhu7TyhNVW00XV7JJXYsf9BMJl2yNF3eZB5mQBf+R3Ml6N9SrBKi4oyXMxaLtXKeYyEVs5D9spw==}
 
-  '@n8n/tournament@1.17.0':
-    resolution: {integrity: sha512-s2rnh+LV+3gA/9ZJkMZy7VNZzFcImsgjuybpRnUwjqGYqLe7YfMiqhVst1FrfjVDJa97j3hPgx4QcQ8a3VJJaw==}
+  '@n8n/tournament@1.17.2':
+    resolution: {integrity: sha512-0nNs1FBQSr4bIolsyfzVijKy/49FfEKnsLe60h+NQln7iANS/+sUTVmfQDjjEgh1F2KupO2VmEFTRQ2rrt4K2Q==}
 
-  '@n8n/utils@1.57.0':
-    resolution: {integrity: sha512-GwJ1pjQHxzfOBzQUiPesQsjSUD8JemKT7JKkp657s8WPqpcy5gIwpJtQZxkuk1XIkvc99+zYL0ohqsgn8k34VQ==}
+  '@n8n/utils@1.57.1':
+    resolution: {integrity: sha512-xlyPu3ePDv6Mnn4soROQbFeqlTlh1aLAWm5L5BPTcwrMTU8g8PBjdkP7kwC/NGmCgSIQJZdtWLAqIzNt3R9Fug==}
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
@@ -224,8 +224,8 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
-  '@types/node@24.19.4':
-    resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
+  '@types/node@24.19.5':
+    resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -356,12 +356,12 @@ packages:
       '@vitest/browser':
         optional: true
 
-  '@vitest/istanbul-lib-coverage@2.1.1':
-    resolution: {integrity: sha512-pF9nMHHuyQzyEXdkWX3d4wElEKjymfL5TEoofegJn/jK2WjmTLOcJKfJ7/YwYGYdbZf8Ebrt4VDUoBPiTuO9zg==}
+  '@vitest/istanbul-lib-coverage@2.1.2':
+    resolution: {integrity: sha512-mxwk2fF80a6eqWCR2U7BCuK3WRWtssgPqJewEwmWlwbxpkz5axOSENmflPRsjOdCXc1cr2Gpam1reM3zlyuLzg==}
     engines: {node: '>=22'}
 
-  '@vitest/istanbul-lib-report@2.1.1':
-    resolution: {integrity: sha512-Qba+8OpQQAbWrmq3u1olh6jqE/vyW4OYJe6TLrrTBpXhjJhbY7Os69wyVvMQmNA64KJhGd5nQ/c7l4io8tPCHQ==}
+  '@vitest/istanbul-lib-report@2.1.2':
+    resolution: {integrity: sha512-LWCs6aDsaJIt9rK6p6dDVw2ajIpV2GOmZB/qoyDy8HlDe4xGdwg9wINzuU+NFnPrfy1shiyXI7pnQtWqpg2wAw==}
     engines: {node: '>=22'}
 
   '@vitest/mocker@5.1.2':
@@ -408,8 +408,8 @@ packages:
     resolution: {integrity: sha512-6t10qk83GOG8p0vKmaCr8eiilZwO171AvbROMtvvNiwrTly62t+7XkA8RdIIVbpMhCASAsxgAzdRSwh6nw/5Dg==}
     engines: {node: '>=4'}
 
-  ast-v8-to-istanbul@1.0.8:
-    resolution: {integrity: sha512-lPdpagk13ANXV+HClJEpCZM7kUsl5XcvgqKzZhaj6Ve1ZFICcY2sGhAN1n1vT0tML6EclT7bfVgTxqL57Gkpow==}
+  ast-v8-to-istanbul@1.1.1:
+    resolution: {integrity: sha512-QmzOa8xpnVjk2botMMjRTxzL7EpsIvZ7sViopWNNJRDrBD5M+ayjPn7zkqwlY5YF7Wrn1nBHZIhZh2AaeEPeXg==}
 
   asynckit@0.4.0:
     resolution: {integrity: sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==}
@@ -791,8 +791,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  n8n-workflow@2.50.7:
-    resolution: {integrity: sha512-lLK/D/gO+7aDLnEpVIw5T6O9lUYZjulY5TQtxWGId4V0LtnfFfsGcYirvfEf2XptzCfuncyLkScNMmUpYMFJHQ==}
+  n8n-workflow@2.50.9:
+    resolution: {integrity: sha512-iAuYKeWeO0X/Xf8tXhWayQqXCtJi8yLeQ3pWEOr98qpL7cXdTIc7X5nmiAnH9WQeHfvIzR243GQ7BOijjp/r4Q==}
     peerDependencies:
       zod: 3.25.76
 
@@ -846,8 +846,8 @@ packages:
     resolution: {integrity: sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==}
     engines: {node: '>= 0.4'}
 
-  postcss@8.5.34:
-    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
+  postcss@8.5.35:
+    resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
   proxy-from-env@2.1.0:
@@ -1094,7 +1094,7 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.17': {}
 
-  '@babel/parser@7.29.18':
+  '@babel/parser@7.29.19':
     dependencies:
       '@babel/types': 7.29.18
 
@@ -1109,14 +1109,14 @@ snapshots:
     dependencies:
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.2
+      '@codemirror/view': 6.44.3
       '@lezer/common': 1.5.7
 
   '@codemirror/language@6.13.1':
     dependencies:
       '@codemirror/state': 6.7.6
       '@codemirror/streamparser': 6.0.0
-      '@codemirror/view': 6.44.2
+      '@codemirror/view': 6.44.3
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.13
@@ -1128,7 +1128,7 @@ snapshots:
 
   '@codemirror/streamparser@6.0.0': {}
 
-  '@codemirror/view@6.44.2':
+  '@codemirror/view@6.44.3':
     dependencies:
       '@codemirror/state': 6.7.6
       crelt: 1.0.7
@@ -1168,12 +1168,12 @@ snapshots:
     dependencies:
       callsites: 3.1.0
 
-  '@n8n/expression-runtime@0.41.6':
+  '@n8n/expression-runtime@0.41.8':
     dependencies:
       '@jitl/quickjs-wasmfile-release-sync': 0.32.0
       '@n8n/errors': 0.17.0
-      '@n8n/tournament': 1.17.0
-      '@n8n/utils': 1.57.0
+      '@n8n/tournament': 1.17.2
+      '@n8n/utils': 1.57.1
       isolated-vm: 7.0.2
       jmespath: 0.16.0
       js-base64: 3.7.8
@@ -1186,13 +1186,13 @@ snapshots:
       transliteration: 2.3.5
       zod: 3.25.76
 
-  '@n8n/tournament@1.17.0':
+  '@n8n/tournament@1.17.2':
     dependencies:
       ast-types: 0.16.1
       esprima-next: 5.8.4
       recast: 0.22.0
 
-  '@n8n/utils@1.57.0':
+  '@n8n/utils@1.57.1':
     dependencies:
       '@n8n/constants': 0.46.0
       jssha: 3.3.1
@@ -1262,7 +1262,7 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
-  '@types/node@24.19.4':
+  '@types/node@24.19.5':
     dependencies:
       undici-types: 7.24.6
 
@@ -1329,29 +1329,29 @@ snapshots:
   '@vitest/coverage-v8@5.1.2(vitest@5.1.2)':
     dependencies:
       '@bcoe/v8-coverage': 1.0.2
-      '@vitest/istanbul-lib-coverage': 2.1.1
-      '@vitest/istanbul-lib-report': 2.1.1
-      ast-v8-to-istanbul: 1.0.8
+      '@vitest/istanbul-lib-coverage': 2.1.2
+      '@vitest/istanbul-lib-report': 2.1.2
+      ast-v8-to-istanbul: 1.1.1
       magicast: 0.5.5
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.19.4))
+      vitest: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.19.5))
 
-  '@vitest/istanbul-lib-coverage@2.1.1': {}
+  '@vitest/istanbul-lib-coverage@2.1.2': {}
 
-  '@vitest/istanbul-lib-report@2.1.1':
+  '@vitest/istanbul-lib-report@2.1.2':
     dependencies:
-      '@vitest/istanbul-lib-coverage': 2.1.1
+      '@vitest/istanbul-lib-coverage': 2.1.2
 
-  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@24.19.4))':
+  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@24.19.5))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 8.4.2(@types/node@24.19.4)
+      vite: 8.4.2(@types/node@24.19.5)
 
   '@vitest/spy@5.1.2': {}
 
@@ -1389,7 +1389,7 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  ast-v8-to-istanbul@1.0.8:
+  ast-v8-to-istanbul@1.1.1:
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       estree-walker: 3.0.3
@@ -1711,7 +1711,7 @@ snapshots:
 
   magicast@0.5.5:
     dependencies:
-      '@babel/parser': 7.29.18
+      '@babel/parser': 7.29.19
       '@babel/types': 7.29.18
       source-map-js: 1.3.0
 
@@ -1731,14 +1731,14 @@ snapshots:
 
   ms@2.1.3: {}
 
-  n8n-workflow@2.50.7(zod@3.25.76):
+  n8n-workflow@2.50.9(zod@3.25.76):
     dependencies:
       '@codemirror/autocomplete': 6.20.0
       '@n8n/constants': 0.46.0
       '@n8n/errors': 0.17.0
-      '@n8n/expression-runtime': 0.41.6
-      '@n8n/tournament': 1.17.0
-      '@n8n/utils': 1.57.0
+      '@n8n/expression-runtime': 0.41.8
+      '@n8n/tournament': 1.17.2
+      '@n8n/utils': 1.57.1
       ast-types: 0.16.1
       axios: 1.20.0
       esprima-next: 5.8.4
@@ -1799,7 +1799,7 @@ snapshots:
 
   possible-typed-array-names@1.1.0: {}
 
-  postcss@8.5.34:
+  postcss@8.5.35:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
@@ -1950,22 +1950,22 @@ snapshots:
 
   uuid@11.1.1: {}
 
-  vite@8.4.2(@types/node@24.19.4):
+  vite@8.4.2(@types/node@24.19.5):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.34
+      postcss: 8.5.35
       rolldown: 1.4.0
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.19.4)):
+  vitest@5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.19.5)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@24.19.4))
+      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@24.19.5))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -1976,10 +1976,10 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
-      vite: 8.4.2(@types/node@24.19.4)
+      vite: 8.4.2(@types/node@24.19.5)
       why-is-node-running: 3.2.1
     optionalDependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
       '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
     transitivePeerDependencies:
       - msw

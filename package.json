@@ -35,9 +35,9 @@
     ]
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^5.1.2",
-    "n8n-workflow": "^2.50.7",
+    "n8n-workflow": "^2.50.9",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
