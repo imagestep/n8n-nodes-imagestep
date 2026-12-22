@@ -39,7 +39,7 @@ Create an **ImageStep API** credential:
 
 | Field | Value |
 |---|---|
-| API Key | an API key from the ImageStep console (Account → API keys) — get one free at https://imagestep.dev/keys?utm_source=npm&utm_medium=node-readme |
+| API Key | an API key from the ImageStep console (Account → API keys) — get one free at <https://imagestep.dev/keys?utm_source=npm&utm_medium=node-readme> |
 | Base URL | `https://api.imagestep.dev` — change only for a self-hosted or staging ImageStep |
 
 The credential test reads the key's own usage (`GET /api/v1/usage`), which only a valid key can: a
@@ -165,7 +165,7 @@ is HMAC-SHA256 over `"<t>.<raw body>"` with the stored secret, the timestamp mus
 delivery that fails is answered `401` and never reaches the workflow. A good one is answered
 `200` immediately and emits one item: `{ id, type, apiVersion, createdAt, attempt, data }` — the
 event as the API sent it, plus the delivery's `attempt`. What each event type's `data` holds is on
-https://imagestep.dev/docs/webhooks?utm_source=npm&utm_medium=node-readme#events. A second delivery of the same
+<https://imagestep.dev/docs/webhooks?utm_source=npm&utm_medium=node-readme#events>. A second delivery of the same
 event `id` while a signature for it can still verify — a delivery sent again, or a retry whose first `200` was
 lost — is answered `200` and runs nothing (the node keeps up to 1000 recent ids in its static data, each for the
 tolerance). The API retries un-acknowledged deliveries for 24 h, longer than any tolerance, so deduplicate on `id`
