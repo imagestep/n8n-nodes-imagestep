@@ -10,10 +10,10 @@
 //   node scripts/build.mjs        build into dist/
 //   build(outDir)                 the same into another directory (the console's docs reference reads the node from one)
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // TypeScript 7's `exports` map no longer lists `bin/tsc`, so the path comes from its package.json's `bin` field.
@@ -41,7 +41,7 @@ export function build(outDir = join(root, "dist")) {
   return outDir;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.filename === realpathSync(process.argv[1])) {
   build();
   console.log("n8n-nodes-imagestep: built dist/");
 }
