@@ -30,8 +30,18 @@ describe("the check itself", () => {
       'N: "publish" is not a field this node shows for these values'
     ]);
     expect(checkTemplate(node({ resource: "op", operation: "run", op: "resize", inputMode: "folder" }), properties)).toEqual([
-      'N: "inputMode" = "folder" is not one of binary, assetIds, none'
+      'N: "inputMode" = "folder" is not one of binary, url, assetIds, none'
     ]);
+  });
+
+  // imagestep#1119 — Input has a field per node version, and Image URL shows only where that version's Input is on it.
+  it("reads a node at the version it was added at: Image URL shows by default at 1.1, and only when chosen at 1", () => {
+    const at = (typeVersion, parameters) =>
+      checkTemplate({ nodes: [{ name: "N", type: NODE_TYPE, typeVersion, parameters: { resource: "op", ...parameters } }] }, properties);
+    const imageUrl = "https://cdn.example.com/a.png";
+    expect(at(1.1, { imageUrl })).toEqual([]);
+    expect(at(1, { imageUrl })).toEqual(['N: "imageUrl" is not a field this node shows for these values']);
+    expect(at(1, { inputMode: "url", imageUrl })).toEqual([]);
   });
 
   it("passes expressions and a live list's value, and reads a field's visibility off the values it depends on", () => {

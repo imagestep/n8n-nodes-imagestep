@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { NodeHelpers, Workflow } from "n8n-workflow";
 import * as api from "../lib/api.ts";
 import { presetPromptSlot } from "../lib/ops.ts";
 import { ImageStep } from "../nodes/ImageStep/ImageStep.node.ts";
@@ -128,6 +129,11 @@ describe("uploadBinary — stage → presigned PUT → finish → poll", () => {
 });
 
 /** Routes for a job that completes on the first poll with one output. */
+/** Where `GET /assets/{id}/content` redirects: the signature is a credential, and no output, error or hint may carry it. */
+function signedUrl(id) {
+  return `https://storage.test/${id}?X-Amz-Signature=SIGNATURE`;
+}
+
 function jobRoutes(seen, { publish = true } = {}) {
   return {
     "POST /api/v1/jobs": (req, url) => {
@@ -174,6 +180,13 @@ function jobRoutes(seen, { publish = true } = {}) {
         }))
       );
     },
+    // The private read of each product (#1122): a redirect to a signed storage URL, which answers with the bytes.
+    ...Object.fromEntries(
+      ["out1", "out2"].flatMap((id) => [
+        [`GET /api/v1/assets/${id}/content`, () => ({ status: 302, headers: { location: signedUrl(id) }, body: "" })],
+        [`GET storage.test/${id}`, () => ({ status: 200, headers: { "content-type": "image/png" }, body: Buffer.from(id) })]
+      ])
+    ),
     "GET cdn.test/out1": () => ({ status: 200, headers: { "content-type": "image/png" }, body: png }),
     "GET cdn.test/out2": () => ({ status: 200, headers: { "content-type": "image/png" }, body: png })
   };
@@ -214,22 +227,157 @@ describe("ImageStep node — Operation → Run", () => {
    * a hidden field with the node's fallback, and Publish's was on. Every output went to a public URL while the field said
    * nothing is published. A stale `publish: true` (a template written with Store Result on) must not reach it either.
    */
-  it("with Store Result off, a job is waited for and nothing is published — the outputs come back as asset ids", async () => {
+  it("with Store Result off, a version 1 node waits for the job, publishes nothing and outputs asset ids, no image", async () => {
     for (const params of [{}, { publish: true, downloadOutput: true }]) {
       const seen = {};
       const ctx = fakeContext({
+        typeVersion: 1,
         routes: jobRoutes(seen),
         params: { resource: "op", operation: "run", op: "remove_bg", inputMode: "assetIds", assetIds: "ast_1, ast_2", ...params }
       });
       const [out] = await new ImageStep().execute.call(ctx);
       expect(seen.publish).toBeUndefined();
       expect(ctx.calls.some((c) => c.url.includes("/assets/update") || c.url.startsWith("https://cdn.test/"))).toBe(false);
+      // #1122 gave version 1.1 the images. A workflow built on version 1 counts on this one item, field for field.
+      expect(ctx.calls.some((c) => c.url.includes("/content"))).toBe(false);
+      expect(Object.keys(out[0])).toEqual(["json", "pairedItem"]);
       expect(out).toHaveLength(1);
+      expect(out[0].json).not.toHaveProperty("output");
       expect(out[0].json.outputs.map((o) => [o.assetId, o.publicUrl])).toEqual([
         ["out1", undefined],
         ["out2", undefined]
       ]);
     }
+  });
+
+  describe("Store Result off hands a job's images back (#1122)", () => {
+    const params = { resource: "op", operation: "run", op: "remove_bg", inputMode: "assetIds", assetIds: "ast_1, ast_2" };
+    const contentCalls = (ctx) => ctx.calls.filter((c) => /\/content$|storage\.test/.test(c.url));
+
+    it("one item per output with the file it made in `data`, for an op and for a preset, and nothing published", async () => {
+      for (const run of [params, { ...params, resource: "preset", preset: "builtin-util-to-webp" }]) {
+        const seen = {};
+        const ctx = fakeContext({ routes: jobRoutes(seen), params: run });
+        const [out] = await new ImageStep().execute.call(ctx);
+        expect(out.map((o) => [o.json.output.assetId, Buffer.from(o.binary.data.data, "base64").toString(), o.pairedItem])).toEqual([
+          ["out1", "out1", { item: 0 }],
+          ["out2", "out2", { item: 0 }]
+        ]);
+        expect(out[0].binary.data).toMatchObject({ fileName: "a.png", mimeType: "image/png" });
+        expect(out[0].json).toMatchObject({ jobId: "job1", status: "COMPLETED", creditsCharged: 10 });
+        expect(out[0].json.outputs).toHaveLength(2);
+        expect(seen.publish).toBeUndefined();
+        expect(ctx.hints).toEqual([]);
+      }
+    });
+
+    it("the redirect is not followed with the API key: storage is asked by a request of its own, with no credential", async () => {
+      const ctx = fakeContext({ routes: jobRoutes({}), params });
+      const [out] = await new ImageStep().execute.call(ctx);
+      const [first, second] = contentCalls(ctx);
+      // n8n's helper would take `Authorization` along to another host, so `auth` must never be the one that follows.
+      expect(first).toMatchObject({ via: "auth", disableFollowRedirect: true, qs: { variant: "original" } });
+      expect(second).toMatchObject({ via: "plain", url: signedUrl("out1") });
+      expect(second.headers).toBeUndefined();
+      expect(JSON.stringify(out)).not.toContain("SIGNATURE");
+    });
+
+    it("the file is named for its bytes, whatever the asset is called", async () => {
+      for (const [name, type, fileName] of [
+        ["photo.jpg", "image/webp", "photo.webp"],
+        ["Dr. Smith", "image/png; charset=binary", "Dr. Smith.png"]
+      ]) {
+        const routes = jobRoutes({});
+        routes["GET /api/v1/assets"] = () => ok([{ id: "out1", name, status: "DONE" }], { page: 0, total: 1, hasMore: false });
+        routes["GET storage.test/out1"] = () => ({ status: 200, headers: { "content-type": type }, body: Buffer.from("x") });
+        const [out] = await new ImageStep().execute.call(fakeContext({ routes, params }));
+        expect(out[0].binary.data.fileName).toBe(fileName);
+      }
+    });
+
+    it("an image that cannot be fetched costs nothing already paid for: its item keeps the asset id and says why", async () => {
+      const routes = jobRoutes({});
+      let asked = 0;
+      routes["GET storage.test/out1"] = () => (asked++, { status: 503, headers: {}, body: "" });
+      const ctx = fakeContext({ routes, params });
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(asked).toBe(3); // a 5xx is retried, each time on a URL signed afresh
+      expect(out[0]).not.toHaveProperty("binary");
+      expect(out[0].json).toMatchObject({
+        jobId: "job1",
+        output: { assetId: "out1" },
+        downloadError: "ImageStep's storage answered HTTP 503"
+      });
+      expect(out[1].json).not.toHaveProperty("downloadError");
+      expect(out[1].binary.data.fileName).toBe("b.png");
+      expect(ctx.hints).toHaveLength(1);
+      expect(ctx.hints[0]).toMatchObject({ type: "warning", location: "outputPane" });
+      expect(ctx.hints[0].message).toMatch(/^One result has no image here: ImageStep's storage answered HTTP 503\. /);
+    });
+
+    it("no answer from storage: the rest is not waited for one by one, and the signed URL in n8n's error goes nowhere", async () => {
+      const routes = jobRoutes({});
+      routes["GET storage.test/out1"] = (call) => {
+        throw Object.assign(new Error(`connect ETIMEDOUT ${call.url}`), { code: "ETIMEDOUT", config: { url: call.url } });
+      };
+      const ctx = fakeContext({ routes, params });
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(out.map((o) => [o.json.output.assetId, o.json.downloadError])).toEqual([
+        ["out1", "ImageStep's storage gave no answer (ETIMEDOUT)"],
+        ["out2", "ImageStep's storage gave no answer (ETIMEDOUT)"]
+      ]);
+      expect(contentCalls(ctx).some((c) => c.url.includes("out2"))).toBe(false);
+      expect(ctx.hints[0].message).toMatch(/^2 results have no image here: /);
+      expect(JSON.stringify([out, ctx.hints])).not.toContain("SIGNATURE");
+    });
+
+    it("the service's own refusal is the reason given, and a disk that is full is one too", async () => {
+      const routes = jobRoutes({});
+      routes["GET /api/v1/assets/out1/content"] = () =>
+        fail(404, { code: "asset_not_found", message: "Asset not found: out1", retryable: false });
+      const ctx = fakeContext({ routes, params });
+      ctx.helpers.prepareBinaryData = async () => {
+        throw new Error("ENOSPC: no space left on device");
+      };
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(out.map((o) => o.json.downloadError)).toEqual([
+        "ImageStep asset_not_found: Asset not found: out1",
+        "ENOSPC: no space left on device"
+      ]);
+    });
+
+    it("asset IDs alone stay one setting away, and Dry Run, Wait off and Job → Wait answer as they did", async () => {
+      for (const changed of [
+        { storeResult: true, publish: false },
+        { storeResult: true, wait: false },
+        { dryRun: true },
+        { resource: "job", operation: "wait", jobId: "job1", publish: false }
+      ]) {
+        const ctx = fakeContext({ routes: jobRoutes({}), params: { ...params, ...changed } });
+        const [out] = await new ImageStep().execute.call(ctx);
+        expect(out, JSON.stringify(changed)).toHaveLength(1);
+        expect(out[0]).not.toHaveProperty("binary");
+        expect(contentCalls(ctx)).toEqual([]);
+      }
+    });
+
+    it("a job with no output is one item, as before", async () => {
+      const routes = jobRoutes({});
+      routes["GET /api/v1/jobs/job1"] = () =>
+        ok({
+          id: "job1",
+          type: "ai-edit",
+          status: "FAILED",
+          completedItems: 0,
+          failedItems: 1,
+          items: [{ status: "FAILED", error: "no" }]
+        });
+      const ctx = fakeContext({ routes, params });
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(out).toHaveLength(1);
+      expect(out[0].json).toMatchObject({ status: "FAILED", outputs: [] });
+      expect(ctx.hints).toEqual([]);
+    });
   });
 
   it("uploads the binary first when the input is a file, and passes prompt / count / model / parameters / collection", async () => {
@@ -455,43 +603,31 @@ describe("ImageStep node — Operation → Run", () => {
   });
 });
 
+const DESCRIPTION = new ImageStep().description;
+
 /**
- * The parameters a node dragged onto the canvas has before anyone touches it: each field's default, for every field the
- * defaults already chosen show — what n8n hands `getNodeParameter`. `overrides` are the fields a person did change.
+ * The parameters a node dragged onto the canvas has before anyone touches it, resolved by n8n itself (`NodeHelpers`, what
+ * its editor and its executions both use) for a node of `typeVersion` — the version a new node gets unless said otherwise.
+ * `overrides` are the fields a person did change.
  */
-function editorDefaults(overrides = {}) {
-  const values = { ...overrides };
-  for (let pass = 0; pass < 4; pass++) {
-    for (const p of properties) {
-      if (p.type === "notice" || p.name in values) continue;
-      const show = p.displayOptions?.show || {};
-      if (Object.entries(show).every(([k, allowed]) => k in values && allowed.includes(values[k]))) values[p.name] = p.default;
-    }
-  }
-  return values;
+function editorDefaults(overrides = {}, typeVersion = DESCRIPTION.defaultVersion) {
+  return { ...NodeHelpers.getNodeParameters(properties, overrides, true, false, { typeVersion }, DESCRIPTION), ...overrides };
 }
 
 // imagestep#852 — Manual Trigger → ImageStep, nothing changed, Execute step: the item carries no file. It used to stop on
 // n8n's own "expects the node's input data to contain a binary file" with nothing reaching the service and no next step.
 // imagestep#873 — and with the fix, nothing reached the service at all: an execution stopped this way must still leave
 // its one catalogue read, marked `execute`, so the service tells it from a node that was only opened.
-describe("an item with no file (#852)", () => {
-  it("the defaults are remove_bg over a Binary File", () => {
-    expect(editorDefaults()).toMatchObject({
-      resource: "op",
-      operation: "run",
-      op: "remove_bg",
-      inputMode: "binary",
-      binaryProperty: "data"
-    });
-  });
+// imagestep#1119 — a new node starts on Image URL; this is what one set to Binary File does.
+describe("Input = Binary File and an item with no file (#852)", () => {
+  const binaryFile = (overrides = {}) => editorDefaults({ inputMode: "binary", ...overrides });
 
-  it("with every default, sends the execution's catalogue read and the check that stopped it, and says where the image should come from", async () => {
-    const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults() });
+  it("sends the execution's catalogue read and the check that stopped it, and says where the image should come from", async () => {
+    const ctx = fakeContext({ routes: jobRoutes({}), params: binaryFile() });
     const error = await new ImageStep().execute.call(ctx).catch((e) => e);
     expect(error.constructor.name).toBe("NodeOperationError");
     expect(error.message).toBe("Input is set to Binary File but the incoming item has no binary property 'data'");
-    expect(error.description).toContain("Asset → Upload From URL");
+    expect(error.description).toContain("set Input to Image URL");
     expect(error.description).toContain("set Input to Asset IDs");
     expect(error.description).toContain("Response Format: File");
     expect(error.description).toContain("choose the generate op");
@@ -505,7 +641,7 @@ describe("an item with no file (#852)", () => {
 
   it("the same with Store Result on or Dry Run: the job path asks the same question first", async () => {
     for (const changed of [{ storeResult: true }, { dryRun: true }]) {
-      const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults(changed) });
+      const ctx = fakeContext({ routes: jobRoutes({}), params: binaryFile(changed) });
       const error = await new ImageStep().execute.call(ctx).catch((e) => e);
       expect(error.message).toMatch(/^Input is set to Binary File/);
       expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
@@ -514,7 +650,7 @@ describe("an item with no file (#852)", () => {
 
   it("generate left on Binary File runs from the prompt, as Input None would", async () => {
     const seen = {};
-    const ctx = fakeContext({ routes: jobRoutes(seen), params: editorDefaults({ op: "generate", prompt: "a red bicycle", wait: false }) });
+    const ctx = fakeContext({ routes: jobRoutes(seen), params: binaryFile({ op: "generate", prompt: "a red bicycle", wait: false }) });
     expect(ctx.getNodeParameter("inputMode", 0)).toBe("binary");
     await new ImageStep().execute.call(ctx);
     expect(seen.job).toEqual({ op: "generate", prompt: "a red bicycle", count: 1 });
@@ -523,10 +659,10 @@ describe("an item with no file (#852)", () => {
 
   it("edit and analyze need an image: they stop with the same guidance, and submit nothing", async () => {
     for (const op of ["edit", "analyze"]) {
-      const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults({ op, prompt: "make it blue" }) });
+      const ctx = fakeContext({ routes: jobRoutes({}), params: binaryFile({ op, prompt: "make it blue" }) });
       const error = await new ImageStep().execute.call(ctx).catch((e) => e);
       expect(error.message).toBe("Input is set to Binary File but the incoming item has no binary property 'data'");
-      expect(error.description).toContain("Asset → Upload From URL");
+      expect(error.description).toContain("set Input to Image URL");
       expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
     }
   });
@@ -546,6 +682,232 @@ describe("an item with no file (#852)", () => {
   });
 });
 
+// imagestep#1119 — the third new user in a row whose first Execute was Manual Trigger → ImageStep with every default, and
+// who left on the guidance #852 had written for it. A new node now starts on Image URL with an example photo in it.
+describe("Input = Image URL, and the example a new node starts on (#1119)", () => {
+  const EXAMPLE = "https://imagestep.dev/landing/input.webp";
+  const OWN = "https://cdn.example.com/shots/hero.png?v=2";
+  const file = (name = "cat.png", mimeType = "image/png") => ({ buffer: png, fileName: name, mimeType });
+  const path = (call) => new URL(call.url).pathname;
+
+  /** The routes of a job over an image fetched by URL: from-url makes `ast_url`, the job completes on the first read. */
+  function urlRoutes(seen, row = { id: "ast_url", status: "PROCESSING" }) {
+    return {
+      ...jobRoutes(seen),
+      ...uploadRoutes(seen),
+      "POST /api/v1/assets/from-url": (req) => {
+        seen.urls = [...(seen.urls ?? []), ...req.body.urls];
+        seen.fromUrl = req.body;
+        return ok(req.body.urls.map((url) => ({ url, ...row })));
+      },
+      "POST /api/v1/assets/status": (req) => ok({ items: req.body.ids.map((id) => ({ id, status: "DONE" })) }),
+      "GET /api/v1/assets/ast_url": () => ok({ id: "ast_url", name: "input", status: "DONE" })
+    };
+  }
+  /** The catalogue as it answers for resize, which has a synchronous form. */
+  const withSyncResize = (seen) => ({
+    ...urlRoutes(seen),
+    "GET /api/v1/ops": () => ok([{ op: "resize", kind: "deterministic", syncEndpoint: "POST /api/v1/images/transform" }]),
+    "POST /api/v1/images/transform": (req) => {
+      seen.sync = [...(seen.sync ?? []), req];
+      return { status: 200, headers: { "content-type": "image/webp" }, body: Buffer.from("OUT") };
+    }
+  });
+
+  it("the defaults of a new node are remove_bg over the example photo", () => {
+    expect(editorDefaults()).toMatchObject({ resource: "op", operation: "run", op: "remove_bg", inputMode: "url", imageUrl: EXAMPLE });
+  });
+
+  it("every default, no file: fetches the example, submits the job on it and returns its outputs — no check stops it", async () => {
+    const seen = {};
+    const ctx = fakeContext({ routes: urlRoutes(seen), params: editorDefaults() });
+    const [out] = await new ImageStep().execute.call(ctx);
+    expect(seen.urls).toEqual([EXAMPLE]);
+    expect(seen.job).toMatchObject({ op: "remove_bg", assetIds: ["ast_url"] });
+    expect(out[0].json).toMatchObject({ jobId: "job1", status: "COMPLETED" });
+    expect(out[0].json.outputs.length).toBeGreaterThan(0);
+    const contexts = ctx.calls.map((c) => c.headers?.["X-ImageStep-Context"]).filter(Boolean);
+    expect(contexts).toEqual(["execute"]);
+    expect(ctx.hints).toEqual([]);
+  });
+
+  it("a synchronous op sends the address itself and hands the bytes back; nothing is stored", async () => {
+    const seen = {};
+    const ctx = fakeContext({
+      routes: withSyncResize(seen),
+      params: editorDefaults({ op: "resize", parameters: '{"width":64}', imageUrl: OWN })
+    });
+    const [out] = await new ImageStep().execute.call(ctx);
+    expect(seen.sync).toHaveLength(1);
+    expect(seen.sync[0].headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(seen.sync[0].body)).toEqual({ url: OWN });
+    expect(out[0].json).toMatchObject({ mode: "sync", stored: false, sourceUrl: OWN });
+    expect(out[0].binary.data.fileName).toBe("hero.webp");
+    expect(afterCatalogue(ctx).map(path)).toEqual(["/api/v1/images/transform"]);
+  });
+
+  it("Collection and Retention Days go to the fetched image; Dry Run prices one image and fetches nothing", async () => {
+    const kept = {};
+    const options = { collection: "shop", retentionDays: 3 };
+    await new ImageStep().execute.call(fakeContext({ routes: urlRoutes(kept), params: editorDefaults({ imageUrl: OWN, options }) }));
+    expect(kept.fromUrl).toEqual({ urls: [OWN], ...options });
+
+    for (const [params, request] of [
+      [{}, { op: "remove_bg", imageCount: 1 }],
+      [
+        { resource: "preset", preset: "builtin-util-to-webp", inputMode: "url", imageUrl: OWN },
+        { presetId: "builtin-util-to-webp", assetIds: [], imageCount: 1 }
+      ]
+    ]) {
+      const seen = {};
+      const ctx = fakeContext({ routes: urlRoutes(seen), params: editorDefaults({ ...params, dryRun: true }) });
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(out[0].json.request).toEqual(request);
+      expect(seen.urls).toBeUndefined();
+    }
+  });
+
+  it("a preset takes an Image URL too, and starts on Binary File", async () => {
+    expect(editorDefaults({ resource: "preset" }).inputMode).toBe("binary");
+    const seen = {};
+    const params = editorDefaults({ resource: "preset", preset: "remove-bg", inputMode: "url", imageUrl: OWN });
+    await new ImageStep().execute.call(fakeContext({ routes: urlRoutes(seen), params }));
+    expect(seen.job).toMatchObject({ presetId: "remove-bg", assetIds: ["ast_url"] });
+  });
+
+  it("an address the service cannot use is the item's error, with the service's code, and no job", async () => {
+    for (const row of [
+      { error: { code: "invalid_param", message: "answered 404", retryable: false } },
+      { id: "ast_url", status: "PROCESSING" }
+    ]) {
+      const seen = {};
+      const routes = {
+        ...urlRoutes(seen, row),
+        "GET /api/v1/assets/ast_url": () =>
+          ok({ id: "ast_url", status: "FAILED", error: { code: "invalid_param", message: "answered 404", retryable: false } })
+      };
+      const error = await new ImageStep().execute.call(fakeContext({ routes, params: editorDefaults({ imageUrl: OWN }) })).catch((e) => e);
+      expect(error.message).toBe(`ImageStep invalid_param (param: imageUrl): ${OWN}: answered 404`);
+      expect(error).toMatchObject({ code: "invalid_param", retryable: false, param: "imageUrl" });
+      expect(seen.job).toBeUndefined();
+    }
+  });
+
+  it("an empty address, or something that is not one, stops in the node: image-url-invalid", async () => {
+    for (const [imageUrl, message] of [
+      ["", "Image URL is empty"],
+      [undefined, "Image URL is empty"],
+      ["shots/hero.png", "Image URL takes one public http(s) address, but got: shots/hero.png"],
+      [`${OWN}, ${OWN}`, "Image URL takes one public http(s) address, but got:"]
+    ]) {
+      const ctx = fakeContext({ routes: urlRoutes({}), params: { ...editorDefaults(), imageUrl } });
+      const error = await new ImageStep().execute.call(ctx).catch((e) => e);
+      expect(error.message.startsWith(message), error.message).toBe(true);
+      expect(stoppedBy(ctx)).toBe("execute-failed:image-url-invalid");
+    }
+  });
+
+  it("generate left on the example draws from the prompt alone; an address of the user's own goes with it", async () => {
+    const drawn = {};
+    const params = editorDefaults({ op: "generate", prompt: "a red bicycle" });
+    expect(params.inputMode).toBe("url");
+    await new ImageStep().execute.call(fakeContext({ routes: urlRoutes(drawn), params }));
+    expect(drawn.job.assetIds).toBeUndefined();
+    expect(drawn.urls).toBeUndefined();
+
+    const from = {};
+    await new ImageStep().execute.call(fakeContext({ routes: urlRoutes(from), params: { ...params, imageUrl: OWN } }));
+    expect(from.job.assetIds).toEqual(["ast_url"]);
+  });
+
+  // HTTP Request (file) → ImageStep, nothing changed, worked when Input started on Binary File. It still does, on the file.
+  it("a file from the previous node runs in place of the example, wherever it sits, and the output panel says so", async () => {
+    for (const [binary, property] of [
+      [{ data: file() }, "data"],
+      [{ notes: file("a.txt", "text/plain"), photo: file() }, "photo"],
+      [{ scan: file("a.bin", "application/octet-stream") }, "scan"]
+    ]) {
+      const seen = {};
+      const ctx = fakeContext({ routes: withSyncResize(seen), binary, params: editorDefaults({ op: "resize" }) });
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(Buffer.isBuffer(seen.sync[0].body) && seen.sync[0].body.equals(png)).toBe(true);
+      expect(Object.keys(out[0].binary)).toEqual([property]);
+      expect(ctx.hints).toHaveLength(1);
+      expect(ctx.hints[0].message).toContain(`the file in '${property}' was processed instead`);
+    }
+
+    const job = {};
+    await new ImageStep().execute.call(fakeContext({ routes: urlRoutes(job), binary: { data: file() }, params: editorDefaults() }));
+    expect(job.stage).toHaveLength(1);
+    expect(job.urls).toBeUndefined();
+  });
+
+  it("an address of the user's own is used whatever files the item carries", async () => {
+    const seen = {};
+    const ctx = fakeContext({ routes: urlRoutes(seen), binary: { data: file() }, params: editorDefaults({ imageUrl: OWN }) });
+    await new ImageStep().execute.call(ctx);
+    expect(seen.urls).toEqual([OWN]);
+    expect(ctx.hints).toEqual([]);
+  });
+
+  it("when some items carry a file and one does not, that one stops: the example never takes its place", async () => {
+    const seen = {};
+    const items = [{ json: {}, binary: { data: file() } }, { json: { error: "404" } }];
+    const ctx = fakeContext({ routes: withSyncResize(seen), items, binary: { data: file() }, params: editorDefaults({ op: "resize" }) });
+    ctx.continueOnFail = () => true;
+    const [out] = await new ImageStep().execute.call(ctx);
+    expect(out[0].json.mode).toBe("sync");
+    expect(out[1].json.error).toBe("This item has no file, though others from the previous node do");
+    expect(seen.sync).toHaveLength(1);
+    expect(ctx.calls.at(-1).headers["X-ImageStep-Context"]).toBe("execute-failed:no-binary");
+  });
+
+  /**
+   * A node as a workflow keeps it, then as an execution reads it — both steps n8n's own: saving leaves out every parameter
+   * that is at its default (`getNodeParameters`, returnDefaults false), and `Workflow` puts back the defaults of the
+   * version the node was added at.
+   */
+  function savedThenRun(typeVersion, chosen) {
+    const asSaved = NodeHelpers.getNodeParameters(properties, chosen, false, false, { typeVersion }, DESCRIPTION);
+    const node = { id: "1", name: "ImageStep", type: "imageStep", typeVersion, position: [0, 0], parameters: asSaved };
+    const nodeType = new ImageStep();
+    const nodeTypes = { getByName: () => nodeType, getByNameAndVersion: () => nodeType, getKnownTypes: () => ({}) };
+    const parameters = new Workflow({ nodes: [structuredClone(node)], connections: {}, active: false, nodeTypes }).nodes.ImageStep
+      .parameters;
+    return { asSaved, parameters };
+  }
+
+  it("a node saved at version 1 keeps Binary File, which its workflow never wrote down, and never fetches the example", async () => {
+    const { asSaved, parameters } = savedThenRun(1, { op: "remove_bg", inputMode: "binary", binaryProperty: "data" });
+    expect(asSaved).not.toHaveProperty("inputMode");
+    expect(parameters).toMatchObject({ op: "remove_bg", inputMode: "binary", binaryProperty: "data" });
+    expect(parameters).not.toHaveProperty("imageUrl");
+
+    const seen = {};
+    const ctx = fakeContext({ typeVersion: 1, routes: urlRoutes(seen), params: parameters });
+    const error = await new ImageStep().execute.call(ctx).catch((e) => e);
+    expect(error.message).toBe("Input is set to Binary File but the incoming item has no binary property 'data'");
+    expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
+    expect(seen.urls).toBeUndefined();
+
+    const withFile = {};
+    await new ImageStep().execute.call(
+      fakeContext({ typeVersion: 1, routes: urlRoutes(withFile), binary: { data: file() }, params: parameters })
+    );
+    expect(withFile.stage).toHaveLength(1);
+    expect(withFile.urls).toBeUndefined();
+  });
+
+  it("a node saved at version 1.1 comes back as it was: Image URL left out at its default, Binary File written down", () => {
+    const untouched = savedThenRun(1.1, editorDefaults());
+    expect(untouched.asSaved).not.toHaveProperty("inputMode");
+    expect(untouched.parameters).toMatchObject({ inputMode: "url", imageUrl: EXAMPLE });
+    const chosen = savedThenRun(1.1, { inputMode: "binary" });
+    expect(chosen.asSaved.inputMode).toBe("binary");
+    expect(chosen.parameters).toMatchObject({ inputMode: "binary", binaryProperty: "data" });
+  });
+});
+
 // imagestep#901 — a new user drew from a Chat Trigger: Input None, Op still remove_bg. The service refused the job for its
 // missing asset id, twice; then the trigger's whole output went into Asset IDs and came back as a 404 listing twelve
 // "ids" cut from its JSON. Neither said that drawing from text is generate with a Prompt.
@@ -560,7 +922,7 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
       expect(error.constructor.name).toBe("NodeOperationError");
       expect(error.message).toBe("Input is set to None, but 'remove_bg' works on an image you give it");
       expect(error.description).toContain("set Op to generate and put the text in Prompt");
-      expect(error.description).toContain("set Input to Binary File");
+      for (const input of ["Image URL", "Binary File", "Asset IDs"]) expect(error.description).toContain(input);
       expect(stoppedBy(ctx)).toBe("execute-failed:input-none-needs-image");
     }
   });
@@ -658,8 +1020,8 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
 describe("an execution one of the node's own checks stopped says which check (#1036)", () => {
   const failedReads = (ctx) => ctx.calls.filter((c) => String(c.headers?.["X-ImageStep-Context"]).startsWith("execute-failed"));
 
-  it("every default (Binary File, no file) → no-binary", async () => {
-    const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults() });
+  it("Binary File, no file → no-binary", async () => {
+    const ctx = fakeContext({ routes: jobRoutes({}), params: editorDefaults({ inputMode: "binary" }) });
     await new ImageStep().execute.call(ctx).catch((e) => e);
     expect(stoppedBy(ctx)).toBe("execute-failed:no-binary");
   });
@@ -675,7 +1037,13 @@ describe("an execution one of the node's own checks stopped says which check (#1
   });
 
   it("the read carries the code and nothing the item held: no prompt, no parameters, no property or file name", async () => {
-    const held = { prompt: "a lighthouse 7f3a", parameters: '{"width": 7731}', binaryProperty: "scan_7f3a", collection: "trip_7f3a" };
+    const held = {
+      inputMode: "binary",
+      prompt: "a lighthouse 7f3a",
+      parameters: '{"width": 7731}',
+      binaryProperty: "scan_7f3a",
+      collection: "trip_7f3a"
+    };
     const ctx = fakeContext({
       routes: jobRoutes({}),
       params: editorDefaults({ op: "edit", ...held, options: { collection: held.collection } }),
@@ -736,7 +1104,7 @@ describe("an execution one of the node's own checks stopped says which check (#1
     ]) {
       const ctx = fakeContext({
         routes: { ...jobRoutes({}), "GET /api/v1/ops": (req) => (req.headers["X-ImageStep-Context"] === "execute" ? ok([]) : answer()) },
-        params: editorDefaults()
+        params: editorDefaults({ inputMode: "binary" })
       });
       const error = await new ImageStep().execute.call(ctx).catch((e) => e);
       expect(error.message).toBe("Input is set to Binary File but the incoming item has no binary property 'data'");

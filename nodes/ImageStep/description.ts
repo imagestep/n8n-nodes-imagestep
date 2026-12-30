@@ -60,16 +60,27 @@ function show(resource: Shown, operation?: Shown, extra?: Conditions): { display
 
 // ── Shared field builders (a name may repeat with disjoint displayOptions — the n8n idiom) ──
 
-function inputModeFields(
-  resource: Shown,
-  operation: Shown,
-  { allowNone, noneDescription = "No input image (generate)" }: { allowNone?: boolean; noneDescription?: string } = {}
-): INodeProperties[] {
-  const options: INodePropertyOptions[] = [
+/** Input's choices, on Operation → Run and Preset → Run. */
+function inputOptions(noneDescription: string): INodePropertyOptions[] {
+  return [
     { name: "Binary File", value: "binary", description: "Upload the binary property of the input item first" },
-    { name: "Asset IDs", value: "assetIds", description: "Existing ImageStep asset IDs" }
+    { name: "Image URL", value: "url", description: "An image on the web, by its address — ImageStep fetches it" },
+    { name: "Asset IDs", value: "assetIds", description: "Existing ImageStep asset IDs" },
+    { name: "None", value: "none", description: noneDescription }
   ];
-  if (allowNone) options.push({ name: "None", value: "none", description: noneDescription });
+}
+
+const INPUT_DESCRIPTION = "Where the image(s) to process come from";
+
+/**
+ * Operation → Run's Input, once per node version, because its default differs (imagestep#1119): a node added from
+ * version 1.1 on starts on Image URL with an example filled in, so its first Execute has an image to work on. n8n does not
+ * save a parameter that is at its default, so a version 1 node left on Binary File has no `inputMode` in its workflow at
+ * all — change the default under it and it would process the example instead of the file it was built for. A workflow
+ * keeps the version its node was added at, so version 1 keeps its default for good.
+ */
+function opInputMode(): INodeProperties[] {
+  const options = inputOptions("No input image (generate)");
   return [
     {
       displayName: "Input",
@@ -77,9 +88,24 @@ function inputModeFields(
       type: "options",
       options,
       default: "binary",
-      description: "Where the image(s) to process come from",
-      ...show(resource, operation)
+      description: INPUT_DESCRIPTION,
+      ...show("op", "run", { "@version": [1] })
     },
+    {
+      displayName: "Input",
+      name: "inputMode",
+      type: "options",
+      options,
+      default: "url",
+      description: INPUT_DESCRIPTION,
+      ...show("op", "run", { "@version": [1.1] })
+    }
+  ];
+}
+
+/** The field each Input choice needs. */
+function inputFields(resource: Shown, operation: Shown): INodeProperties[] {
+  return [
     {
       displayName: "Binary Property",
       name: "binaryProperty",
@@ -88,6 +114,17 @@ function inputModeFields(
       required: true,
       description: "Name of the binary property holding the image",
       ...show(resource, operation, { inputMode: ["binary"] })
+    },
+    {
+      displayName: "Image URL",
+      name: "imageUrl",
+      type: "string",
+      default: "https://imagestep.dev/landing/input.webp",
+      required: true,
+      placeholder: "https://cdn.example.com/shots/hero.png",
+      description:
+        "Public http(s) address of one image. It starts as an example photo, so the node runs before you change anything: put your own address here, or an expression that reads it from the item. The node runs once per input item, so a fixed address is processed, and charged, once for each. While it is still the example, a file the previous node outputs is processed instead.",
+      ...show(resource, operation, { inputMode: ["url"] })
     },
     {
       displayName: "Asset IDs",
@@ -107,9 +144,9 @@ function inputModeFields(
  * always keeps its outputs, so there the switch decides only whether they are published or downloaded (#564).
  */
 const STORE_RESULT: Record<"op" | "preset", string> = {
-  op: "Whether to keep the result in your ImageStep account. Off (default): the image is transformed while you wait and handed straight back as binary — nothing is stored and nothing is published. On: it runs as a job, so you get an asset ID, a permanent URL, progress and webhooks. AI operations and multiple images always run as a job: with this off, that job is waited for and nothing is published — its outputs come back as asset IDs; turn it on to choose Wait, Publish and Download.",
+  op: "Whether to keep the result in your ImageStep account. Off (default): the image is transformed while you wait and handed straight back as binary — nothing is stored and nothing is published. On: it runs as a job, so you get an asset ID, a permanent URL, progress and webhooks. AI operations and multiple images always run as a job, and a job keeps its outputs as assets: with this off, it is waited for, nothing is published, and each output comes back as one item with the image in `data` (from a node added before 0.1.13, as asset IDs without the image). Turn it on to choose Wait, Publish and Download — with Publish Outputs off you get the asset IDs alone, which keeps the images of a large batch out of n8n.",
   preset:
-    "A preset always runs as a job and keeps its outputs as assets. Off (default): the job is waited for and nothing is published — the outputs come back as asset IDs. On: choose whether to wait, and whether to publish and download the outputs."
+    "A preset always runs as a job and keeps its outputs as assets. Off (default): the job is waited for, nothing is published, and each output comes back as one item with the image in `data` (from a node added before 0.1.13, as asset IDs without the image). On: choose whether to wait, and whether to publish and download the outputs — with Publish Outputs off you get the asset IDs alone, which keeps the images of a large batch out of n8n."
 };
 
 function jobControlFields(resource: "op" | "preset", operation: Shown): INodeProperties[] {
@@ -120,7 +157,7 @@ function jobControlFields(resource: "op" | "preset", operation: Shown): INodePro
       type: "boolean",
       default: false,
       description:
-        "Whether to only price the job — nothing is created, uploaded or charged; the output is the estimate. A Binary File is priced as one image without being uploaded: the price depends on the op, model and parameters, never on the pixels.",
+        "Whether to only price the job — nothing is created, uploaded or charged; the output is the estimate. A Binary File or an Image URL is priced as one image without being uploaded or fetched: the price depends on the op, model and parameters, never on the pixels.",
       ...show(resource, operation)
     },
     {
@@ -169,7 +206,7 @@ function outputFields(resource: Shown, operation: Shown, extra?: Conditions): IN
       name: "downloadOutput",
       type: "boolean",
       default: false,
-      description: "Whether to fetch each output into the binary property `data` — one item per output (needs Publish)",
+      description: "Whether to fetch each published output from its public URL into the binary property `data` — one item per output",
       ...show(resource, operation, { ...(extra || {}), publish: [true] })
     }
   ];
@@ -397,10 +434,10 @@ export const properties: INodeProperties[] = [
   },
 
   // ── Operation ──
-  // imagestep#852 — Input defaults to Binary File, and the node a new workflow starts from (Manual Trigger) outputs no file.
+  // imagestep#852 — the node a new workflow starts from (Manual Trigger) outputs no file.
   {
     displayName:
-      "Input comes from one of three places: Binary File — a file the previous node outputs (Manual Trigger outputs none; HTTP Request with Response Format: File does); Asset IDs — images already in ImageStep, or fetched by Asset → Upload From URL; None — generate, from the prompt alone.",
+      "Input comes from one of four places: Image URL — an image on the web, starting with an example photo; Binary File — a file the previous node outputs (Manual Trigger outputs none; HTTP Request with Response Format: File does); Asset IDs — images already in ImageStep; None — generate, from the prompt alone.",
     name: "inputNotice",
     type: "notice",
     default: "",
@@ -418,7 +455,8 @@ export const properties: INodeProperties[] = [
       'The atomic operation to run. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
     ...show("op", "run")
   },
-  ...inputModeFields("op", "run", { allowNone: true }),
+  ...opInputMode(),
+  ...inputFields("op", "run"),
   {
     displayName: "Prompt",
     name: "prompt",
@@ -483,10 +521,18 @@ export const properties: INodeProperties[] = [
       "Pin one version of the preset. 0 runs whichever version is current when the workflow runs; 3 runs the steps that were saved as version 3, however the preset has moved on since.",
     ...show("preset", "run")
   },
-  ...inputModeFields("preset", "run", {
-    allowNone: true,
-    noneDescription: "No input image — the preset starts from a prompt (its first step is generate)"
-  }),
+  // Binary File in every version: a preset has to be picked before anything runs, and one that starts from a prompt takes
+  // no image, so an example here would be the wrong input as often as the right one.
+  {
+    displayName: "Input",
+    name: "inputMode",
+    type: "options",
+    options: inputOptions("No input image — the preset starts from a prompt (its first step is generate)"),
+    default: "binary",
+    description: INPUT_DESCRIPTION,
+    ...show("preset", "run")
+  },
+  ...inputFields("preset", "run"),
   // imagestep#460 — the request-level prompt is how each item of a consistency preset gets its own scene while the
   // subjects stay fixed (contract §8). Only a preset with one AI step takes it: the Preset list says which, and a run
   // with Prompt filled on any other stops in the node (#1031) — the service would refuse it (imagestep#362).

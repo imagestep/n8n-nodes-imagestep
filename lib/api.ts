@@ -38,6 +38,8 @@ export type Failure = Error & {
   requestId?: string | null;
   httpCode?: string | null;
   timedOut?: boolean;
+  /** No HTTP answer at all, from {@link privateOutput}. */
+  unanswered?: boolean;
   job?: Job;
   itemIndex?: number;
   cause?: unknown;
@@ -73,7 +75,7 @@ export const CREDENTIAL = "imageStepApi";
 // Every request this package makes names it, the credential test included (imagestep#722): the service logs it, so a key
 // whose only calls are GET /usage says it was this node's credential test. A literal because n8n's rules give a community
 // node no file access to read package.json at run time; the node and credential tests hold it to the package's version.
-export const USER_AGENT = "n8n-nodes-imagestep/0.1.12";
+export const USER_AGENT = "n8n-nodes-imagestep/0.1.13";
 const DEFAULT_BASE_URL = "https://api.imagestep.dev";
 const TERMINAL = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
 
@@ -142,6 +144,7 @@ export function idempotencyKey(ctx: Context, method: string, path: string, body:
 export const LOCAL_CHECKS = [
   "no-binary", // Input Binary File (or Asset → Upload) and the item carries no file under Binary Property
   "input-none-needs-image", // Input None on an op that works on an image it is given
+  "image-url-invalid", // Input Image URL with an empty field, or one that is not a single http(s) address
   "prompt-empty", // generate / edit with an empty Prompt
   "bad-json", // Parameters is not a JSON object
   "asset-ids-empty", // Asset → Publish with no Asset IDs
@@ -372,7 +375,8 @@ export function requireBinary(ctx: IExecuteFunctions, itemIndex: number, propert
           ]
         : [
             ...(from === "preset" ? ["The preset starts from a prompt (its first step is generate): set Input to None."] : []),
-            "The image is on the web: put an ImageStep node with Asset → Upload From URL before this one and set Input to Asset IDs (the expression {{ $json.assetId }}), or an HTTP Request node with Response Format: File.",
+            "The image is on the web: set Input to Image URL and put its address there.",
+            "The image is a file: put a node that outputs one before this node, such as an HTTP Request with Response Format: File.",
             "The image is already in ImageStep: set Input to Asset IDs.",
             ...(from === "op" ? ["To draw an image from text, choose the generate op: it needs no input image."] : [])
           ];
@@ -768,6 +772,72 @@ export async function downloadOutput(ctx: Context, asset: Asset): Promise<{ buff
   const buffer = Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.body);
   const mimeType = asset.image?.mimeType || String(header(res.headers, "content-type") || "application/octet-stream").split(";")[0];
   return { buffer, mimeType, fileName: asset.name || asset.id };
+}
+
+/** How long either hop of {@link privateOutput} may go without an answer. */
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+
+/**
+ * One output's own bytes, without publishing it (imagestep#1122): `GET /assets/{id}/content` answers 302 to a signed
+ * storage URL that lives five minutes. `original` is the file the op made; the endpoint's default would hand back a
+ * browser-friendly rendition of a TIFF or a HEIC.
+ *
+ * The two hops are two requests. n8n's helper follows a redirect with the credential's `Authorization` header still on it,
+ * to another host too (measured on n8n 2.45), and storage must never see the API key. And the signed URL is itself a
+ * credential, while an error of the helper's carries the URL it asked for: so a failure here is always one made here, with
+ * no cause, and says only who answered what.
+ * @throws a {@link Failure}; `unanswered` when a side gave no HTTP answer at all, so asking for the next output will not help
+ */
+export async function privateOutput(ctx: Context, asset: Asset): Promise<{ buffer: Buffer; mimeType: string; fileName: string }> {
+  const path = `/api/v1/assets/${encodeURIComponent(asset.id)}/content`;
+  const url = `${await baseUrl(ctx)}${path}`;
+  return withRetries(async () => {
+    const signed = await ctx.helpers.httpRequestWithAuthentication
+      .call(ctx, CREDENTIAL, {
+        method: "GET",
+        url,
+        qs: { variant: "original" },
+        headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...instanceHeader(ctx) },
+        json: true,
+        returnFullResponse: true,
+        ignoreHttpStatusErrors: true,
+        disableFollowRedirect: true,
+        timeout: DOWNLOAD_TIMEOUT_MS
+      })
+      .catch((error) => {
+        throw unanswered("ImageStep", error);
+      });
+    const status = Number(signed.statusCode);
+    const location = String(header(signed.headers, "location") ?? "");
+    if (status < 300 || status >= 400 || !location)
+      throw toNodeApiError(ctx, status, parseBody(signed.body), `GET ${path}`, signed.headers);
+
+    const stored = await ctx.helpers
+      .httpRequest({
+        method: "GET",
+        url: location,
+        encoding: "arraybuffer",
+        returnFullResponse: true,
+        ignoreHttpStatusErrors: true,
+        timeout: DOWNLOAD_TIMEOUT_MS
+      })
+      .catch((error) => {
+        throw unanswered("ImageStep's storage", error);
+      });
+    const answered = Number(stored.statusCode);
+    if (answered < 200 || answered >= 300) {
+      throw Object.assign(new Error(`ImageStep's storage answered HTTP ${answered}`), { retryable: answered === 429 || answered >= 500 });
+    }
+    const buffer = Buffer.isBuffer(stored.body) ? stored.body : Buffer.from(stored.body);
+    const mimeType = String(header(stored.headers, "content-type") || asset.mimeType || "application/octet-stream").split(";")[0];
+    return { buffer, mimeType, fileName: asset.name || asset.id };
+  });
+}
+
+/** A request that got no HTTP answer, by the error's code alone: its message, config and cause can name the signed URL. */
+function unanswered(who: string, error: Failure): Failure {
+  const code = [error?.code, (error?.cause as Failure | undefined)?.code].find((c) => /^[A-Z][A-Z_]+$/.test(String(c)));
+  return Object.assign(new Error(`${who} gave no answer${code ? ` (${code})` : ""}`), { retryable: true, unanswered: true });
 }
 
 // ── Catalogues (design-time dropdowns) ─────────────────────────────────────────────────────────

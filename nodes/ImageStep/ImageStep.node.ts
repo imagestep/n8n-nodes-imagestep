@@ -27,6 +27,9 @@ const MAIN = (NodeConnectionTypes && NodeConnectionTypes.Main) || "main";
  */
 export const ITEM_CONCURRENCY = 3;
 
+/** The photo Image URL starts on: the field's own default, read from the description so that there is one copy. */
+const EXAMPLE_IMAGE_URL = String(properties.find((p) => p.name === "imageUrl")?.default);
+
 /** Thrown for an item that was still queued when another item failed the node: it never ran, so it has no row. */
 const NOT_STARTED = Symbol("not started");
 
@@ -44,6 +47,19 @@ interface Lanes {
   presetSteps: (ref: string) => Promise<api.Preset["steps"] | null>;
   serial: <T>(fn: () => Promise<T>) => Promise<T>;
   halted: boolean;
+  /** The binary property an item's image was taken from in place of the example image ({@link itemInput}). */
+  insteadOfExample: string | null;
+  /** Outputs whose image could not be fetched back, and why the first could not ({@link withImages}). */
+  imagesMissing: { count: number; reason: string } | null;
+}
+
+/** Where one item's image comes from: Input, with the example image already settled ({@link itemInput}). */
+interface ItemInput {
+  mode: "binary" | "url" | "assetIds" | "none";
+  /** Binary File: the property to read. */
+  property: string;
+  /** Image URL: the address to fetch. */
+  url: string;
 }
 
 /** A node parameter of the current item, typed by its fallback. */
@@ -66,7 +82,9 @@ export class ImageStep implements INodeType {
     name: "imageStep",
     icon: "file:imagestep.svg",
     group: ["transform"],
-    version: 1,
+    // 1.1 starts Input on Image URL with an example filled in; 1 keeps Binary File (description.ts, `opInputMode`).
+    version: [1, 1.1],
+    defaultVersion: 1.1,
     subtitle: '={{ $parameter["operation"] + ": " + $parameter["resource"] }}',
     description: "Generate, edit, remove background, upscale, resize and convert images — the image step for your automations",
     defaults: { name: "ImageStep" },
@@ -133,7 +151,9 @@ export class ImageStep implements INodeType {
       },
       serial: serialLane(),
       // Set by the failing item itself, before its turn on the serial lane passes to the next one.
-      halted: false
+      halted: false,
+      insteadOfExample: null,
+      imagesMissing: null
     };
     const results: INodeExecutionData[][] = new Array(items.length);
     let failure = null as Failure | null;
@@ -186,6 +206,22 @@ export class ImageStep implements INodeType {
     // check's code and nothing else — once per execution, however many items stopped (#1036).
     if (stopped) await api.reportLocalFailure(this, stopped.check);
     if (failure) throw failure;
+    if (lanes.insteadOfExample) {
+      // Said in the output panel, not kept quiet: Input reads Image URL, and what ran was the previous node's file.
+      this.addExecutionHints?.({
+        message: `Image URL is still the example, so the file in '${lanes.insteadOfExample}' was processed instead. Set Input to Binary File to keep it that way.`,
+        type: "info",
+        location: "outputPane"
+      });
+    }
+    if (lanes.imagesMissing) {
+      const { count, reason } = lanes.imagesMissing;
+      this.addExecutionHints?.({
+        message: `${count === 1 ? "One result has" : `${count} results have`} no image here: ${reason}. The job ran and the result is in your ImageStep account, under the asset ID in this output. Running the node again would make, and charge for, a new one.`,
+        type: "warning",
+        location: "outputPane"
+      });
+    }
     return [results.flat().filter(Boolean)];
   }
 }
@@ -200,19 +236,74 @@ function serialLane(): Lanes["serial"] {
   };
 }
 
+/**
+ * Where item `i`'s image comes from. Input as it is set, except while Image URL still holds the example (imagestep#1119):
+ * the example is there so that a first Execute has something to work on, never to stand in for an image the workflow does
+ * have. So when the previous node outputs files, the item's own file is what runs — `data`, else its first image — and an
+ * item without one stops instead of putting the example's result among the others'. And an op that draws from a prompt
+ * (generate, render_template) runs as Input None does.
+ */
+function itemInput(ctx: IExecuteFunctions, i: number, op: string | null, lanes: Lanes): ItemInput {
+  const mode = ctx.getNodeParameter("inputMode", i, "binary") as ItemInput["mode"];
+  const input: ItemInput = { mode, property: "", url: "" };
+  if (mode === "binary") return { ...input, property: ctx.getNodeParameter("binaryProperty", i, "data") as string };
+  if (mode !== "url") return input;
+
+  const url = String(ctx.getNodeParameter("imageUrl", i, "") ?? "").trim();
+  if (url === EXAMPLE_IMAGE_URL) {
+    const items = ctx.getInputData();
+    const files = items[i]?.binary ?? {};
+    const names = Object.keys(files);
+    if (names.length) {
+      const property = files.data ? "data" : (names.find((name) => files[name].mimeType?.startsWith("image/")) ?? names[0]);
+      lanes.insteadOfExample ??= property;
+      return { ...input, mode: "binary", property };
+    }
+    if (op && INPUT_OPTIONAL_OPS.includes(op)) return { ...input, mode: "none" };
+    if (items.some((item) => Object.keys(item.binary ?? {}).length)) {
+      throw api.localCheck(
+        new NodeOperationError(ctx.getNode(), "This item has no file, though others from the previous node do", {
+          itemIndex: i,
+          description:
+            "Image URL is still the example, which never stands in for a missing file. Set Input to Binary File and check why the previous node output no file for this item, or put this item's own address in Image URL."
+        }),
+        "no-binary"
+      );
+    }
+  }
+  if (!/^https?:\/\/\S+$/i.test(url)) {
+    throw api.localCheck(
+      new NodeOperationError(
+        ctx.getNode(),
+        url
+          ? `Image URL takes one public http(s) address, but got: ${url.length > 60 ? `${url.slice(0, 60)}…` : url}`
+          : "Image URL is empty",
+        {
+          itemIndex: i,
+          description:
+            "Put the address of one image in Image URL. If it is an expression, check that it resolves to an address for this item. For several addresses at once, use Asset → Upload From URL. For a file the previous node outputs, set Input to Binary File."
+        }
+      ),
+      "image-url-invalid"
+    );
+  }
+  return { ...input, url };
+}
+
 /** One input item → zero or more output items ({ json, binary? }). A synchronous op runs as is; the rest queue. */
 async function runOne(ctx: IExecuteFunctions, resource: string, operation: string, i: number, lanes: Lanes): Promise<INodeExecutionData[]> {
-  if (resource === "op" && operation === "run") {
-    const op = ctx.getNodeParameter("op", i) as string;
-    const inputMode = ctx.getNodeParameter("inputMode", i, "binary");
+  const op = resource === "op" ? (ctx.getNodeParameter("op", i) as string) : null;
+  const takesImage = (resource === "op" || resource === "preset") && operation === "run";
+  const input: ItemInput = takesImage ? itemInput(ctx, i, op, lanes) : { mode: "none", property: "", url: "" };
+  if (op !== null && operation === "run") {
     // Input None on an op that needs an image stops here, whatever Store Result and Dry Run say (#901): the job could
     // only be refused for its missing asset id, which said nothing to someone who meant to draw from a prompt.
-    if (inputMode === "none" && NEEDS_IMAGE_OPS.includes(op)) {
+    if (input.mode === "none" && NEEDS_IMAGE_OPS.includes(op)) {
       throw api.localCheck(
         new NodeOperationError(ctx.getNode(), `Input is set to None, but '${op}' works on an image you give it`, {
           itemIndex: i,
           description:
-            "To draw an image from text, set Op to generate and put the text in Prompt. To process an image, set Input to Binary File (a file the previous node outputs) or Asset IDs (images already in ImageStep)."
+            "To draw an image from text, set Op to generate and put the text in Prompt. To process an image, set Input to Image URL (an image on the web), Binary File (a file the previous node outputs) or Asset IDs (images already in ImageStep)."
         }),
         "input-none-needs-image"
       );
@@ -232,20 +323,18 @@ async function runOne(ctx: IExecuteFunctions, resource: string, operation: strin
     if (!ctx.getNodeParameter("storeResult", i, false) && !ctx.getNodeParameter("dryRun", i, false)) {
       // An item with no file stops here (#852): nothing it could run needs the service, so the execution's catalogue
       // read, sent before any item started (#873), is all that reaches it.
-      if (inputMode === "binary" && !INPUT_OPTIONAL_OPS.includes(op)) {
-        api.requireBinary(ctx, i, ctx.getNodeParameter("binaryProperty", i, "data") as string, "op");
-      }
-      // Store Result off (the default) means: transform the binary we were handed and give the result straight back. No
+      if (input.mode === "binary" && !INPUT_OPTIONAL_OPS.includes(op)) api.requireBinary(ctx, i, input.property, "op");
+      // Store Result off (the default) means: transform the image we were handed and give the result straight back. No
       // asset, no publish, no polling — and, crucially, nothing of the customer's is made world-readable just so the
       // workflow can read its own output, which is what the job path had to do (publish → fetch from the CDN).
-      const sync = await runSyncOp(ctx, i, op, lanes);
+      const sync = await runSyncOp(ctx, i, op, input, lanes);
       if (sync) return sync;
     }
   }
   return lanes.serial(async () => {
     if (lanes.halted) throw NOT_STARTED; // an earlier item failed the node while this one waited its turn
     try {
-      return await runQueued(ctx, resource, operation, i, lanes);
+      return await runQueued(ctx, resource, operation, i, input, lanes);
     } catch (error) {
       if (!ctx.continueOnFail()) lanes.halted = true;
       throw api.asNodeError(ctx, error, i);
@@ -259,6 +348,7 @@ async function runQueued(
   resource: string,
   operation: string,
   i: number,
+  input: ItemInput,
   lanes: Lanes
 ): Promise<INodeExecutionData[]> {
   const p = paramsOf(ctx, i);
@@ -332,11 +422,11 @@ async function runQueued(
   if (resource === "op" && operation === "run") {
     const op = p<string>("op");
     const options = p<RunOptions>("options", {});
-    const input = await resolveInputAssets(ctx, i, options, op);
+    const { assetIds, imageCount } = await resolveInputAssets(ctx, i, input, options, op);
     const body = buildOpJobBody({
       op,
-      assetIds: input.assetIds,
-      imageCount: input.imageCount,
+      assetIds,
+      imageCount,
       prompt: p("prompt", ""),
       count: op === "generate" ? p("count", 1) : undefined,
       model: options.model,
@@ -344,12 +434,12 @@ async function runQueued(
       collection: options.collection,
       retentionDays: options.retentionDays
     });
-    return runJob(ctx, i, body);
+    return runJob(ctx, i, body, lanes);
   }
 
   if (resource === "preset" && operation === "run") {
     const options = p<RunOptions>("options", {});
-    const fromPrompt = p("inputMode", "binary") === "none";
+    const fromPrompt = input.mode === "none";
     // A prompt on a preset with no one AI step to put it on stops here (#1031), before any upload or job: the service
     // refuses it (imagestep#362), and that 400 is where an 11-24 new user's first run ended. The preset is read only when
     // Prompt is filled, at the version the run pins; a read that fails leaves the answer to the service, as before.
@@ -375,7 +465,7 @@ async function runQueued(
         );
       }
     }
-    const { assetIds, imageCount } = await resolveInputAssets(ctx, i, options);
+    const { assetIds, imageCount } = await resolveInputAssets(ctx, i, input, options);
     if (!assetIds.length && !imageCount && !fromPrompt)
       throw api.localCheck(
         new NodeOperationError(ctx.getNode(), "A preset needs at least one input asset", { itemIndex: i }),
@@ -394,7 +484,8 @@ async function runQueued(
         prompt: p("prompt", ""),
         count: p("count", 0),
         fromPrompt
-      })
+      }),
+      lanes
     );
   }
 
@@ -408,9 +499,10 @@ async function runQueued(
 }
 
 /**
- * The images the current item runs on: `{ assetIds }` uploaded from the binary property, taken from the field, or none.
+ * The images the current item runs on: `{ assetIds }` uploaded from the binary property, fetched from the
+ * image URL (as Asset → Upload From URL fetches one), taken from the field, or none.
  *
- * A Dry Run over a Binary File uploads nothing (#572): it answers `{ assetIds: [], imageCount: 1 }`, and the service
+ * A Dry Run over a Binary File or an Image URL stores nothing (#572): it answers `{ assetIds: [], imageCount: 1 }`, and the service
  * prices the one image by count (imagestep#586) — the price depends on the op, model and parameters, never on the
  * pixels. Pricing it used to mean uploading it, and Dry Run, which says nothing is created, left an asset behind that
  * counted against the quota. The binary still has to be there, as it would for the run.
@@ -418,13 +510,19 @@ async function runQueued(
 async function resolveInputAssets(
   ctx: IExecuteFunctions,
   i: number,
+  input: ItemInput,
   { collection, retentionDays }: RunOptions = {},
   op?: string
 ): Promise<{ assetIds: string[]; imageCount?: number }> {
-  const mode = ctx.getNodeParameter("inputMode", i, "binary");
-  if (mode === "assetIds") return { assetIds: assetIdsField(ctx, i, op ? "op" : "preset") };
-  if (mode === "binary") {
-    const property = ctx.getNodeParameter("binaryProperty", i, "data") as string;
+  if (input.mode === "assetIds") return { assetIds: assetIdsField(ctx, i, op ? "op" : "preset") };
+  if (input.mode === "url") {
+    if (ctx.getNodeParameter("dryRun", i, false)) return { assetIds: [], imageCount: 1 };
+    const [{ asset, error }] = await api.uploadFromUrls(ctx, [input.url], { collection, retentionDays, wait: true, itemIndex: i });
+    if (error || !asset) throw ingestError(ctx, i, error, "imageUrl", input.url);
+    return { assetIds: [asset.id] };
+  }
+  if (input.mode === "binary") {
+    const property = input.property;
     const from = op ? "op" : "preset";
     // generate (or render_template) left on Binary File after a node with no file runs as Input None would (#852).
     if (op && INPUT_OPTIONAL_OPS.includes(op)) {
@@ -441,19 +539,28 @@ async function resolveInputAssets(
     const asset = await api.uploadBinary(ctx, i, property, { collection, retentionDays, wait: true, from });
     // Taken, then ingest FAILED (#759): a job on it would be accepted and fail item by item, with another code and the
     // job's `retryable` in place of the asset's, which says whether uploading the file again can help (#734).
-    if (asset.status === "FAILED") {
-      const { code = "internal_error", message = "ingest failed", retryable = true } = asset.error || {};
-      throw Object.assign(
-        new NodeOperationError(ctx.getNode(), `ImageStep ${code} (param: ${property}): ${asset.name || asset.id}: ${message}`, {
-          itemIndex: i,
-          description: `retryable=${retryable}`
-        }),
-        { code, retryable, param: property }
-      );
-    }
+    if (asset.status === "FAILED") throw ingestError(ctx, i, asset.error, property, asset.name || asset.id);
     return { assetIds: [asset.id] };
   }
   return { assetIds: [] };
+}
+
+/** An image the service could not take — a FAILED upload, an address it could not fetch — as the item's error, with the API's code. */
+function ingestError(
+  ctx: IExecuteFunctions,
+  i: number,
+  error: { code?: string; message?: string; retryable?: boolean } | null | undefined,
+  param: string,
+  image: string
+): Failure {
+  const { code = "internal_error", message = "ingest failed", retryable = true } = error || {};
+  return Object.assign(
+    new NodeOperationError(ctx.getNode(), `ImageStep ${code} (param: ${param}): ${image}: ${message}`, {
+      itemIndex: i,
+      description: `retryable=${retryable}`
+    }),
+    { code, retryable, param }
+  );
 }
 
 /**
@@ -489,7 +596,7 @@ function assetIdsField(ctx: IExecuteFunctions, i: number, use: "op" | "preset" |
  * every output to a public URL while the field said nothing is published (#564). Off, a job still runs and is waited
  * for, and its outputs come back as asset ids that nobody else can read.
  */
-async function runJob(ctx: IExecuteFunctions, i: number, body: JobBody): Promise<INodeExecutionData[]> {
+async function runJob(ctx: IExecuteFunctions, i: number, body: JobBody, lanes: Lanes): Promise<INodeExecutionData[]> {
   const dryRun = ctx.getNodeParameter("dryRun", i, false);
   if (dryRun) return [{ json: { dryRun: true, request: body, estimate: await api.submitJob(ctx, body, { dryRun: true, itemIndex: i }) } }];
   if (!ctx.getNodeParameter("wait", i, true)) return [{ json: jobRef(await api.submitJob(ctx, body, { itemIndex: i })) }];
@@ -498,6 +605,9 @@ async function runJob(ctx: IExecuteFunctions, i: number, body: JobBody): Promise
   const job = await api.submitJob(ctx, body, { waitMs: timeoutMs, itemIndex: i });
   const done = await api.waitJob(ctx, job.id, { timeoutMs: Math.max(0, timeoutMs - (Date.now() - started)), known: job });
   const store = ctx.getNodeParameter("storeResult", i, false);
+  // Store Result off hands the images straight back, as the synchronous path does (imagestep#1122). A version 1 node keeps
+  // what its workflow was built on: one item with asset IDs and no image.
+  if (!store && ctx.getNode().typeVersion >= 1.1) return withImages(ctx, done, i, lanes);
   return finish(ctx, done, {
     publish: !!store && (ctx.getNodeParameter("publish", i, true) as boolean),
     download: !!store && (ctx.getNodeParameter("downloadOutput", i, false) as boolean),
@@ -513,9 +623,15 @@ async function runJob(ctx: IExecuteFunctions, i: number, body: JobBody): Promise
  *   - **may this op run synchronously** — the API's answer (`GET /api/v1/ops` → `syncEndpoint`), so
  *     a deterministic op added to the API works here without a release; AI ops have no
  *     `syncEndpoint` and never will;
- *   - **is this item one image** — {@link syncInput}, which reads `inputMode`.
+ *   - **is this item one image** — {@link syncInput}, which reads its Input.
  */
-async function runSyncOp(ctx: IExecuteFunctions, i: number, op: string, lanes: Lanes): Promise<INodeExecutionData[] | null> {
+async function runSyncOp(
+  ctx: IExecuteFunctions,
+  i: number,
+  op: string,
+  from: ItemInput,
+  lanes: Lanes
+): Promise<INodeExecutionData[] | null> {
   const p = paramsOf(ctx, i);
   let endpoints: Record<string, string | null>;
   try {
@@ -527,7 +643,7 @@ async function runSyncOp(ctx: IExecuteFunctions, i: number, op: string, lanes: L
   // /images/render, which takes a template and a row, not an image — sent here it was a 400 every time (#901).
   if (endpoints[op] !== "POST /api/v1/images/transform") return null;
 
-  const input = await syncInput(ctx, i, p);
+  const input = await syncInput(ctx, i, from);
   if (!input) return null;
 
   const qs = { op, ...parseParameters(p("parameters", "{}")) };
@@ -550,26 +666,23 @@ async function runSyncOp(ctx: IExecuteFunctions, i: number, op: string, lanes: L
 
 /**
  * What the synchronous call sends for this item — or null when the item is not one image, which
- * means the job path (#92). The sync face takes bytes OR a reference, so `inputMode` decides which:
+ * means the job path (#92). The sync face takes bytes OR a reference, so Input decides which:
  *
  *   - **Binary File** → the bytes of that property, raw body, back out on the same property.
+ *   - **Image URL** → the JSON form `{"url"}` (contract §9): the service fetches it, and nothing is stored either.
  *   - **Asset IDs**, exactly one → the JSON form `{"assetId"}` (contract §9): the service reads its
  *     own bucket, runs the op and hands the bytes straight back. Still nothing stored, still no
  *     publish — an asset you already own does not have to become a job to be resized. Several ids
  *     are a batch and a batch is a job; none is nothing to do here.
  *   - **None** (generate) → no input bytes at all, so there is nothing this path could send.
- *
- * `binaryProperty` is read at the TOP LEVEL, where `description.ts` puts it — not off the Options
- * collection, which never carried it (#91).
  */
 async function syncInput(
   ctx: IExecuteFunctions,
   i: number,
-  p: Param
+  input: ItemInput
 ): Promise<{ body: Buffer | string; contentType: string; fileName: string; property: string; json?: IDataObject } | null> {
-  const mode = p("inputMode", "binary");
-  if (mode === "binary") {
-    const property = p("binaryProperty", "data");
+  if (input.mode === "binary") {
+    const property = input.property;
     const meta = api.requireBinary(ctx, i, property, "op");
     return {
       body: await ctx.helpers.getBinaryDataBuffer(i, property),
@@ -578,7 +691,16 @@ async function syncInput(
       property
     };
   }
-  if (mode === "assetIds") {
+  if (input.mode === "url") {
+    return {
+      body: JSON.stringify({ url: input.url }),
+      contentType: "application/json",
+      fileName: input.url.replace(/[?#].*$/, "").match(/^https?:\/\/[^/]+\/(?:.*\/)?([^/]+)$/i)?.[1] ?? "image",
+      property: "data",
+      json: { sourceUrl: input.url }
+    };
+  }
+  if (input.mode === "assetIds") {
     const ids = assetIdsField(ctx, i, "op");
     if (ids.length !== 1) return null;
     return {
@@ -600,6 +722,11 @@ function renameExtension(fileName: string, mimeType: string): string {
   return (dot > 0 ? fileName.slice(0, dot) : fileName) + "." + ext;
 }
 
+/** An asset's name as a file name: its extension replaced by the bytes' own, or added — a job's output often has none. */
+function withExtension(name: string, mimeType: string): string {
+  return renameExtension(/\.[a-z0-9]{2,4}$/i.test(name) ? name : `${name}.bin`, mimeType);
+}
+
 /** jobRef with outputs — one item, or one item per output carrying the bytes when downloading. */
 async function finish(
   ctx: IExecuteFunctions,
@@ -618,6 +745,43 @@ async function finish(
       json: { ...ref, output: assetRef(asset) },
       binary: { data: await ctx.helpers.prepareBinaryData(buffer, fileName, mimeType) }
     });
+  }
+  return out;
+}
+
+/**
+ * A finished job with its images in the output, one item per output in `data`, and nothing published (imagestep#1122).
+ * Fetched one after another, so that one image at a time is in this process's memory; n8n keeps each in its binary store.
+ *
+ * The job is paid for by now, so a fetch that fails never fails the item: that output keeps its asset ID, says why in
+ * `downloadError`, and the output panel says it once. When a side gives no answer at all the outputs after it are not
+ * tried, or a long batch would wait out the timeout once for each.
+ */
+async function withImages(ctx: IExecuteFunctions, job: Job, itemIndex: number, lanes: Lanes): Promise<INodeExecutionData[]> {
+  const [plain] = await finish(ctx, job, { publish: false, download: false, itemIndex });
+  const outputs = (plain.json.outputs ?? []) as IDataObject[];
+  if (!outputs.length) return [plain];
+  const out: INodeExecutionData[] = [];
+  let unanswered = "";
+  for (const output of outputs) {
+    const json = { ...plain.json, output };
+    let reason = unanswered;
+    if (!reason) {
+      try {
+        const { buffer, mimeType, fileName } = await api.privateOutput(ctx, {
+          id: String(output.assetId),
+          name: output.name as string | undefined,
+          mimeType: output.mimeType as string | undefined
+        });
+        out.push({ json, binary: { data: await ctx.helpers.prepareBinaryData(buffer, withExtension(fileName, mimeType), mimeType) } });
+        continue;
+      } catch (error) {
+        reason = (error as Failure).message;
+        if ((error as Failure).unanswered) unanswered = reason;
+      }
+    }
+    lanes.imagesMissing = { count: (lanes.imagesMissing?.count ?? 0) + 1, reason: lanes.imagesMissing?.reason ?? reason };
+    out.push({ json: { ...json, downloadError: reason } });
   }
   return out;
 }

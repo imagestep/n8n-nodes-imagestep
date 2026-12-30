@@ -50,6 +50,10 @@ sent as `Authorization: ApiKey …`.
 
 One node, a **Resource** and an **Operation** dropdown. It is marked usable as an AI-agent tool.
 
+**First run:** add the node after a Manual Trigger, pick your credential and execute it. Untouched, it
+removes the background of an example photo, at the price of one `remove_bg`, and outputs the cut-out as binary data. Then put your
+own image's address in **Image URL**, or set **Input** to *Binary File* for a file the previous node outputs.
+
 ### Resource: Asset
 
 - **Upload** — takes the binary property of the input item (default `data`), stages the upload,
@@ -80,9 +84,14 @@ One node, a **Resource** and an **Operation** dropdown. It is marked usable as a
   `generate · edit · remove_bg · upscale · restore_face · colorize · analyze · resize · convert · compress ·
   crop · pad · grayscale · rotate · flip · flop · trim · flatten · adjust · mask · blur_region · overlay · caption · render_template` when that call fails
   — generated from the service's committed catalogue, so its descriptions are the catalogue's own. Fields:
-  - **Input** — *Binary File* (the item's binary property), *Asset IDs* (`ast_…`, comma-separated; one
+  - **Input** — *Image URL* (the public address of one image, which ImageStep fetches), *Binary File* (the item's
+    binary property), *Asset IDs* (`ast_…`, comma-separated; one
     job over all of them — anything else in the field stops the node before it sends a job), or *None*
     (for `generate` and `render_template`; an op that works on an image stops on it, naming `generate`).
+    A new node starts on *Image URL* with an example photo filled in. The node runs once per input item, so a fixed
+    address is processed, and charged, once for each. While the field still holds the example, a file the previous node
+    outputs is processed instead of it, and `generate` draws from the prompt alone. A node added before 0.1.13 stays at
+    version 1 of the node, where Input starts on *Binary File*.
   - **Store Result** (default **off**) — off: one image in, the transformed bytes straight back out.
     Nothing is created in the account, nothing is published, nothing is polled — which matters
     because the job path had to publish the customer's image to a public URL just so the workflow
@@ -90,14 +99,19 @@ One node, a **Resource** and an **Operation** dropdown. It is marked usable as a
     progress and webhooks. Which ops may take the off path is the API's answer
     (`GET /api/v1/ops` → `syncEndpoint`), never a list in this package: AI ops always run as a job,
     and so does anything that is not one image — several *Asset IDs*, *None*, or a catalogue this
-    node could not reach. One *Asset ID* does take it (the reference form of the endpoint: the
-    service reads its own bucket), and *Binary File* comes back on the property it went in on.
+    node could not reach. One *Asset ID* and one *Image URL* do take it (the reference forms of the endpoint: the
+    service reads its own bucket, or fetches the address), and *Binary File* comes back on the property it went in on.
     The catalogue is read once per execution, and off-path items run three at a time — what
     one account gets of a node's synchronous lane, which keeps its last slot for other accounts; items that become jobs, uploads and presets still run one
     at a time, each holding one of the account's open job waits. Output order and `pairedItem`
     follow the input either way. An item that has to run as a job while Store Result is off is
-    still waited for, but **nothing is published**: its outputs come back as asset ids with no
-    `publicUrl`. Turn Store Result on to reach the Wait, Publish and Download switches below.
+    still waited for, but **nothing is published**: each output comes back as one item, the job reference below with
+    that asset in `output` and its file in the binary property `data`, fetched with your key. The assets stay in your
+    account. A file that cannot be fetched does not fail the item, which is paid for by then: it has the asset id and
+    says why in `downloadError`. Fetching is not charged; each file counts as one request against the account's rate limit.
+    A node added before 0.1.13 outputs one item with the asset ids and no file.
+    Turn Store Result on to reach the Wait, Publish and Download switches below; with *Publish Outputs* off
+    you get the asset ids alone, which keeps the images of a large batch out of n8n.
   - **Prompt** (generate / edit), **Count** (generate).
   - **Parameters** — JSON, e.g. `{"width": 1200, "fit": "inside"}` for `resize`,
     `{"format": "webp", "quality": 80}` for `convert`, `{"scaleFactor": 2}` for `upscale`. Every
@@ -105,13 +119,13 @@ One node, a **Resource** and an **Operation** dropdown. It is marked usable as a
     before any credit is spent.
   - **Dry Run** — price only; nothing is created or uploaded. Output: `{ dryRun: true, request, estimate }` with
     `estimatedCredits`, `sufficientCredit`, `assetCountLeft`. *Asset IDs* are priced as themselves; a
-    *Binary File* is priced as one image (`imageCount: 1` in `request`) without being uploaded — the
+    *Binary File* or an *Image URL* is priced as one image (`imageCount: 1` in `request`), neither uploaded nor fetched — the
     price depends on the op, model and parameters, never on the pixels.
   - **Wait for Result** (default on, shown with Store Result on) with **Wait Seconds** (default 180).
     Off → the job handle is returned immediately; continue with Job → Wait or the trigger.
   - **Publish Outputs** (default on, shown with Store Result on) → each output has a `publicUrl`.
-  - **Download Outputs** — fetch each output into the binary property `data`, one output item per
-    result (needs Publish).
+  - **Download Outputs** (shown with Publish Outputs on) — fetch each published output from its public URL into the
+    binary property `data`, one output item per result. Without publishing, leave Store Result off instead.
   - **Options** — *Model* (override the op's default AI model), *Collection* (where the outputs go; default the input's). An op carries a
     model, never a preset: a fixed set of steps is a **Preset**, run from the Preset resource below.
 
@@ -130,10 +144,10 @@ One node, a **Resource** and an **Operation** dropdown. It is marked usable as a
   first (`util-to-webp`, …) then the account's own; the value is the preset id. **Version** pins one
   version — `0` (the default) runs whichever is current when the workflow runs, `3` runs the steps
   saved as version 3 however the preset has moved on since. Every result is a new asset; the source is never
-  overwritten; *Options → Collection* says which collection the results go in. Same Input / Dry Run / Store Result /
+  overwritten; *Options → Collection* says which collection the results go in. Same Input (it starts on *Binary File*) / Dry Run / Store Result /
   Wait / Publish / Download switches as Operation → Run — except that a preset always runs as a job, so
-  **Store Result** off means the job is waited for and nothing is published (the outputs come back as asset
-  ids), and on shows Wait, Publish and Download.
+  **Store Result** off means the job is waited for and nothing is published (each output comes back as one item with its
+  file in `data`), and on shows Wait, Publish and Download.
 
   A preset whose steps mix a model with other steps — remove the background, then resize — runs as
   **one** `chain` job: one price, one settlement, and the image each step makes for the next is

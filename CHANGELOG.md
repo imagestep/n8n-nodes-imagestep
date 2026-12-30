@@ -4,6 +4,31 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/),
 and before 1.0 a minor version may change the interface.
 
+## 0.1.13 — 2026-12-29
+
+### Added
+
+- Input has a fourth choice, **Image URL**: the address of one image on the web, on Operation → Run and Preset → Run.
+  ImageStep fetches it; nothing is downloaded into n8n. An op that runs synchronously hands the result straight back and
+  stores nothing. Any other op, and a preset, fetches the image into an asset first, as Asset → Upload From URL does, and
+  runs as a job on it. An address ImageStep cannot use is the item's error, with the API's code. Dry Run prices one image
+  and fetches nothing.
+
+### Changed
+
+- With Store Result off, an op or a preset that runs as a job now outputs its images: one item per output, with the file
+  in the binary property `data`. Nothing is published; the file is fetched with your key. It used to output one item with
+  asset IDs only, so the picture from a new node's first run was nowhere to be seen in n8n. A file that cannot be fetched
+  does not fail the item: it keeps the asset ID and has the reason in `downloadError`. For the asset IDs alone, turn
+  Store Result on and Publish Outputs off.
+- A new node's Operation → Run starts on Image URL with an example photo filled in, so executing it untouched after a
+  Manual Trigger removes the background of that photo. It used to start on Binary File and stop, because a Manual Trigger
+  outputs no file. While the field still holds the example, a file the previous node outputs is processed instead of it,
+  and the output panel says so. If only some items have a file, an item without one is an error, and the example is not
+  processed in its place.
+- Both changes are version 1.1 of the node. **A node already in a workflow stays at version 1, where Input starts on
+  Binary File and a job outputs asset IDs, and behaves as before.** Both versions have Image URL.
+
 ## 0.1.12 — 2026-11-30
 
 ### Changed

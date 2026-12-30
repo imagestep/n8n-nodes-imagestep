@@ -8,10 +8,20 @@ Object.assign(RETRY, { baseMs: 1, maxWaitMs: 5 });
 /**
  * A stand-in for n8n's function context (`this` inside execute / hooks / webhook): a route table
  * answers every HTTP call, and every call is recorded with which helper carried it — `auth` for
- * httpRequestWithAuthentication (the API), `plain` for httpRequest (storage PUT, CDN GET).
+ * httpRequestWithAuthentication (the API), `plain` for httpRequest (storage PUT and GET, CDN GET). The node is at
+ * `typeVersion`: the one a new node gets, unless the test is about a node saved before it.
  */
-export function fakeContext({ routes = {}, params = {}, binary = {}, items, staticData = {}, executionId = "exec-1" } = {}) {
+export function fakeContext({
+  routes = {},
+  params = {},
+  binary = {},
+  items,
+  staticData = {},
+  executionId = "exec-1",
+  typeVersion = 1.1
+} = {}) {
   const calls = [];
+  const hints = [];
 
   async function dispatch(via, request) {
     const call = { via, ...request };
@@ -29,12 +39,15 @@ export function fakeContext({ routes = {}, params = {}, binary = {}, items, stat
 
   const ctx = {
     calls,
+    hints,
     staticData,
     getCredentials: async () => ({ apiKey: "is_sk_test", baseUrl: "https://api.test/" }),
-    getNode: () => ({ name: "ImageStep", type: "n8n-nodes-imagestep.imageStep", typeVersion: 1 }),
+    getNode: () => ({ name: "ImageStep", type: "n8n-nodes-imagestep.imageStep", typeVersion }),
     getNodeParameter: (name, _i, fallback) => (name in params ? params[name] : fallback),
-    getInputData: () => items || [{ json: {} }],
+    // The item carries its files as n8n's does, unless the test gives the items itself.
+    getInputData: () => items || [{ json: {}, ...(Object.keys(binary).length ? { binary } : {}) }],
     continueOnFail: () => false,
+    addExecutionHints: (...more) => hints.push(...more),
     getWorkflowStaticData: () => staticData,
     getNodeWebhookUrl: () => "https://n8n.example.com/webhook/abc",
     getWorkflow: () => ({ id: "wf1", name: "Test workflow" }),

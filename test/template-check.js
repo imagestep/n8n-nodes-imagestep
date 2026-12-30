@@ -19,6 +19,14 @@ function isExpression(value) {
   return typeof value === "string" && value.startsWith("=");
 }
 
+/**
+ * A node's values as displayOptions read them: its parameters, and the version it was added at as `@version` — one field
+ * may have another default per version (imagestep#1119).
+ */
+function valuesOf(node) {
+  return { ...(node.parameters || {}), "@version": node.typeVersion ?? 1 };
+}
+
 /** The value a field has on this node: what the template sets, else the default of the field visible for it. */
 function valueOf(name, params, properties, seen = new Set()) {
   if (Object.prototype.hasOwnProperty.call(params, name)) return params[name];
@@ -38,8 +46,8 @@ function checkTemplate(template, properties) {
   const problems = [];
   for (const node of template.nodes || []) {
     if (node.type !== NODE_TYPE) continue;
-    const params = node.parameters || {};
-    for (const [name, value] of Object.entries(params)) {
+    const params = valuesOf(node);
+    for (const [name, value] of Object.entries(node.parameters || {})) {
       const field = properties.find((p) => p.name === name && shows(p, params, properties));
       if (!field) {
         problems.push(`${node.name}: "${name}" is not a field this node shows for these values`);
