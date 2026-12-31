@@ -6,6 +6,11 @@ and before 1.0 a minor version may change the interface.
 
 ## Unreleased
 
+### Changed
+
+- The ImageStep entry in the editor's node panel says what the node does with images. n8n shows one entry for the node and
+  its trigger, with the trigger's description, which spoke only of finished jobs.
+
 ### Deprecated
 
 - The `render_template` op: the API drops it on 2027-04-15 and nothing replaces it —

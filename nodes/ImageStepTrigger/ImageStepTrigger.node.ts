@@ -60,7 +60,10 @@ export class ImageStepTrigger implements INodeType {
     group: ["trigger"],
     version: 1,
     subtitle: '={{ $parameter["events"].join(", ") }}',
-    description: "Starts the workflow when an ImageStep job finishes (signed webhook — stop polling)",
+    // The editor's node panel folds a node and its trigger into one entry and shows this line on it, not the node's: so it
+    // says what ImageStep does before when the trigger fires.
+    description:
+      "Generate, edit, remove background, upscale, resize and convert images — or start the workflow when an ImageStep job finishes",
     defaults: { name: "ImageStep Trigger" },
     inputs: [],
     outputs: [MAIN],
