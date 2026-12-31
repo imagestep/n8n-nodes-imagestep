@@ -82,13 +82,12 @@ own image's address in **Image URL**, or set **Input** to *Binary File* for a fi
   dropdown is loaded live from `GET /api/v1/ops` (only job ops: AI and deterministic) and falls back
   to the built-in list
   `generate · edit · remove_bg · upscale · restore_face · colorize · analyze · resize · convert · compress ·
-  crop · pad · grayscale · rotate · flip · flop · trim · flatten · adjust · mask · blur_region · overlay · caption · render_template` when that call fails
+  crop · pad · grayscale · rotate · flip · flop · trim · flatten · adjust · mask · blur_region · overlay · caption` when that call fails
   — generated from the service's committed catalogue, so its descriptions are the catalogue's own. Fields:
   - **Input** — *Image URL* (the public address of one image, which ImageStep fetches), *Binary File* (the item's
     binary property), *Asset IDs* (`ast_…`, comma-separated; one
     job over all of them — anything else in the field stops the node before it sends a job), or *None*
-    (for `generate` and `render_template`; an op that works on an image stops on it, naming `generate`). `render_template` is
-    deprecated and [goes on 2027-04-15](https://imagestep.dev/docs/changelog?utm_source=npm&utm_medium=node-readme#2026-12-31-render-template).
+    (for `generate`; an op that works on an image stops on it, naming `generate`).
     A new node starts on *Image URL* with an example photo filled in. The node runs once per input item, so a fixed
     address is processed, and charged, once for each. While the field still holds the example, a file the previous node
     outputs is processed instead of it, and `generate` draws from the prompt alone. A node added before 0.1.13 stays at

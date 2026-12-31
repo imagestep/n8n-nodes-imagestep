@@ -30,8 +30,7 @@ function catalogue() {
   return STATIC_OPS.map((o) => ({
     op: o.op,
     kind: o.kind,
-    syncEndpoint:
-      o.kind !== "deterministic" ? null : o.op === "render_template" ? "POST /api/v1/images/render" : "POST /api/v1/images/transform"
+    syncEndpoint: o.kind === "deterministic" ? "POST /api/v1/images/transform" : null
   }));
 }
 
@@ -69,10 +68,6 @@ async function run(op, input, prompt, switches) {
         : ok({ id: "job_1", status: "PENDING", items: [] });
     },
     "POST /api/v1/images/transform": (req, url) => {
-      sent.push({ path: url.pathname, qs: req.qs, body: req.body });
-      return { status: 200, headers: { "content-type": "image/png" }, body: png };
-    },
-    "POST /api/v1/images/render": (req, url) => {
       sent.push({ path: url.pathname, qs: req.qs, body: req.body });
       return { status: 200, headers: { "content-type": "image/png" }, body: png };
     },

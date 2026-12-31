@@ -24,7 +24,7 @@ export interface OpEntry {
  *
  * Generated, not typed (#571): `static-ops.json` is the committed catalogue (`apps/service/openapi/ops.json`) cut to
  * the job ops and their op / kind / description, written by `scripts/static-ops.mjs`. A hand-kept copy drifted twice —
- * `render_template` missing (#94), descriptions that were not the catalogue's — and the repo root's
+ * an op missing (#94), descriptions that were not the catalogue's — and the repo root's
  * `test/ops-catalogue.test.js` is red when the file no longer matches `ops.json`.
  */
 export const STATIC_OPS: OpEntry[] = STATIC_OPS_JSON;
@@ -33,10 +33,9 @@ export const STATIC_OPS: OpEntry[] = STATIC_OPS_JSON;
 export const PROMPT_OPS = STATIC_OPS.filter((o) => o.takesPrompt).map((o) => o.op);
 
 /**
- * Ops that run with no input image (generate, render_template): Input Binary File on an item with no file runs them as
+ * Ops that run with no input image (generate): Input Binary File on an item with no file runs them as
  * Input None (#852) — the first thing a new workflow does is put this node after Manual Trigger, which outputs no file,
- * and pick generate without touching Input. render_template was left out until #901's matrix found it told to bring an
- * image it never reads. An op that needs an image (edit, analyze) still stops, saying where to get one.
+ * and pick generate without touching Input. An op that needs an image (edit, analyze) still stops, saying where to get one.
  */
 export const INPUT_OPTIONAL_OPS = STATIC_OPS.filter((o) => o.inputOptional).map((o) => o.op);
 

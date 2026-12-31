@@ -954,7 +954,7 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
     }
   });
 
-  it("generate and render_template still run with Input None", async () => {
+  it("generate still runs with Input None", async () => {
     const generated = {};
     const generate = fakeContext({
       routes: jobRoutes(generated),
@@ -962,15 +962,6 @@ describe("Input None or Asset IDs that cannot be what the op needs (#901)", () =
     });
     await new ImageStep().execute.call(generate);
     expect(generated.job).toEqual({ op: "generate", prompt: "a red bicycle", count: 1 });
-
-    const rendered = {};
-    const parameters = JSON.stringify({ template: "tpl_1", data: { title: "Hi" } });
-    const render = fakeContext({
-      routes: jobRoutes(rendered),
-      params: editorDefaults({ op: "render_template", inputMode: "none", parameters, storeResult: true, wait: false })
-    });
-    await new ImageStep().execute.call(render);
-    expect(rendered.job).toEqual({ op: "render_template", parameters: JSON.parse(parameters) });
   });
 
   it("Asset IDs holding a whole item (not ast_…) stops before any job, showing what it got", async () => {

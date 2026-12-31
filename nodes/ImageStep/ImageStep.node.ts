@@ -241,7 +241,7 @@ function serialLane(): Lanes["serial"] {
  * the example is there so that a first Execute has something to work on, never to stand in for an image the workflow does
  * have. So when the previous node outputs files, the item's own file is what runs — `data`, else its first image — and an
  * item without one stops instead of putting the example's result among the others'. And an op that draws from a prompt
- * (generate, render_template) runs as Input None does.
+ * (generate) runs as Input None does.
  */
 function itemInput(ctx: IExecuteFunctions, i: number, op: string | null, lanes: Lanes): ItemInput {
   const mode = ctx.getNodeParameter("inputMode", i, "binary") as ItemInput["mode"];
@@ -524,7 +524,7 @@ async function resolveInputAssets(
   if (input.mode === "binary") {
     const property = input.property;
     const from = op ? "op" : "preset";
-    // generate (or render_template) left on Binary File after a node with no file runs as Input None would (#852).
+    // generate left on Binary File after a node with no file runs as Input None would (#852).
     if (op && INPUT_OPTIONAL_OPS.includes(op)) {
       try {
         ctx.helpers.assertBinaryData(i, property);
@@ -639,8 +639,7 @@ async function runSyncOp(
   } catch {
     return null; // catalogue unreachable → the job path still works. Slower beats wrong.
   }
-  // Only an op the catalogue answers at /images/transform, the one endpoint this path calls: render_template's is
-  // /images/render, which takes a template and a row, not an image — sent here it was a 400 every time (#901).
+  // Only an op the catalogue answers at /images/transform, the one endpoint this path calls (#901).
   if (endpoints[op] !== "POST /api/v1/images/transform") return null;
 
   const input = await syncInput(ctx, i, from);

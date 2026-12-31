@@ -11,11 +11,11 @@ and before 1.0 a minor version may change the interface.
 - The ImageStep entry in the editor's node panel says what the node does with images. n8n shows one entry for the node and
   its trigger, with the trigger's description, which spoke only of finished jobs.
 
-### Deprecated
+### Removed
 
-- The `render_template` op: the API drops it on 2027-04-15 and nothing replaces it —
-  https://imagestep.dev/docs/changelog#2026-12-31-render-template. It works until then, and leaves the Op dropdown
-  that day.
+- The `render_template` op. The API dropped template rendering on 2027-01-01, earlier than the 2027-04-15 it had been
+  announced for, and nothing replaces it: https://imagestep.dev/docs/changelog#2027-01-01-render-template. A workflow that
+  still names the op gets the API's error. Job → Get still reads the render jobs an account has.
 
 ## 0.1.13 — 2026-12-29
 

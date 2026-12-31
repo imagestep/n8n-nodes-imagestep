@@ -176,20 +176,20 @@ describe("op:run with Store Result off", () => {
   });
 
   it("keeps Input=None on the job path — there are no bytes to send", async () => {
-    // render_template: an op with a sync form that needs no image (Input None on one that does stops in the node, #901).
+    // An op this release does not know: Input None on one it knows to need an image stops in the node (#901).
     const ctx = fakeContext({
       params: {
         resource: "op",
         operation: "run",
         storeResult: false,
-        op: "render_template",
+        op: "vignette",
         parameters: "{}",
         inputMode: "none",
         wait: false
       },
       binary: {},
       routes: {
-        "GET /api/v1/ops": () => ok([{ op: "render_template", kind: "deterministic", syncEndpoint: "POST /api/v1/images/render" }]),
+        "GET /api/v1/ops": () => ok([{ op: "vignette", kind: "deterministic", syncEndpoint: "POST /api/v1/images/transform" }]),
         "POST /api/v1/jobs": () => ({ status: 200, body: { success: true, data: { id: "job-1", status: "PROCESSING", items: [] } } })
       }
     });
