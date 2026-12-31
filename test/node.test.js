@@ -331,6 +331,23 @@ describe("ImageStep node — Operation → Run", () => {
       expect(JSON.stringify([out, ctx.hints])).not.toContain("SIGNATURE");
     });
 
+    it("no answer from the API: storage is never asked, and n8n's error, which carries the request, goes nowhere", async () => {
+      const routes = jobRoutes({});
+      routes["GET /api/v1/assets/out1/content"] = () => {
+        const cause = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+        throw Object.assign(new Error("request failed: Bearer KEY", { cause }), { config: { headers: { Authorization: "KEY" } } });
+      };
+      const ctx = fakeContext({ routes, params });
+      const [out] = await new ImageStep().execute.call(ctx);
+      expect(out.map((o) => [o.json.output.assetId, o.json.downloadError])).toEqual([
+        ["out1", "ImageStep gave no answer (ECONNRESET)"],
+        ["out2", "ImageStep gave no answer (ECONNRESET)"]
+      ]);
+      // Three tries for the first output, none for the second.
+      expect(contentCalls(ctx).map((c) => new URL(c.url).pathname)).toEqual(Array(3).fill("/api/v1/assets/out1/content"));
+      expect(JSON.stringify([out, ctx.hints])).not.toContain("KEY");
+    });
+
     it("the service's own refusal is the reason given, and a disk that is full is one too", async () => {
       const routes = jobRoutes({});
       routes["GET /api/v1/assets/out1/content"] = () =>

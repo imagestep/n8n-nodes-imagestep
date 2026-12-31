@@ -15,17 +15,17 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
       n8n-workflow:
-        specifier: ^2.50.13
-        version: 2.50.13(zod@4.6.7)
+        specifier: ^2.50.15
+        version: 2.50.15(zod@4.6.7)
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
       vite:
-        specifier: ^8.4.4
-        version: 8.4.4(@types/node@24.19.5)
+        specifier: ^8.4.5
+        version: 8.4.5(@types/node@24.19.5)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5))
+        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@24.19.5))
 
 packages:
 
@@ -62,8 +62,8 @@ packages:
   '@codemirror/streamparser@6.0.0':
     resolution: {integrity: sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w==}
 
-  '@codemirror/view@6.44.3':
-    resolution: {integrity: sha512-mPhbIjcKO7ZM87ewSWnpQzatJgteDP9MQ8SFUtn0rluXiCPPot18Cu1PNlcrg+Ckt0+1uO2L0/2HqTC0eboi+g==}
+  '@codemirror/view@6.44.4':
+    resolution: {integrity: sha512-maYm2JmzsFS2M48pVUJrWpUFb3DSt8NrmQXOhkov0poun+2ZWfVMm+46DhBmafTW1vK52pxXD7CMBZfhNMr8lA==}
 
   '@jitl/quickjs-ffi-types@0.32.0':
     resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
@@ -99,14 +99,14 @@ packages:
   '@n8n/errors@0.17.0':
     resolution: {integrity: sha512-AUSwsvbAWoII8Jkb2zhhbB7dxYoPgIynynccAcGe4abJ23jkXl5xMuyr7qFEl8PalVv1RjKEICGFAUsD4MsmBw==}
 
-  '@n8n/expression-runtime@0.41.11':
-    resolution: {integrity: sha512-KgdLllkR6tpbu4jtPZEKtyJDSW9W/OrL8u1TOgi21MUcjXgSwJflgGRTkO6HVV3ZI7pmF8vgZsQzLnzkF0yr7Q==}
+  '@n8n/expression-runtime@0.41.12':
+    resolution: {integrity: sha512-JDRWn/llzr5n96H5pv8kGpZpxunVl+OsCoPRbwMWmi/O+Qi5ugTe3f6ohjHqRCLebZuA/FUb++d1gAkXGxU0Rg==}
 
   '@n8n/tournament@1.17.3':
     resolution: {integrity: sha512-6CDM2aAyIZ+ZMXnvpnsiZ1IOL0YmxefuLKG1altcjFVx2u6ZTZQACNjoC3YchSCDEzkY2rjaXt3Q5d3ZNtLw4g==}
 
-  '@n8n/utils@1.57.3':
-    resolution: {integrity: sha512-pzfUbyBPyH0bZAjXTuz53TJ34s4UpQUNdjdcVz9zvpScFRvcbadqUOFTwVnKZGzhjvjFDW/odd1O1/2NRB0/5g==}
+  '@n8n/utils@1.57.4':
+    resolution: {integrity: sha512-2J2p8d3+9zekwFegw5L04uen72d++e91UtBQN6VLMak+o4VHY1uRWnfBJanunKmuaGHVw3zXS0/opbsYNlJEQw==}
 
   '@oxc-project/types@0.163.0':
     resolution: {integrity: sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==}
@@ -773,8 +773,8 @@ packages:
     resolution: {integrity: sha512-vtEhXh/gNjI9Yg1u4jX/0YVPMvxzHuGgCm6tC5kZyb08yjGWGnqAjGJvcXbqQR2P3MyMEFnRbpcdFS6PBcLqew==}
     engines: {node: '>=12'}
 
-  magic-string@1.5.2:
-    resolution: {integrity: sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==}
+  magic-string@1.5.3:
+    resolution: {integrity: sha512-0sEF9Kk18C0lziFk/Dkn8b3q4pCSNp19gNJeWY1FfjMFAjIgq/PgGCq9qzwoTRSVNRkR+lNG0lM7wnsncgmB1w==}
 
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
@@ -797,8 +797,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  n8n-workflow@2.50.13:
-    resolution: {integrity: sha512-WsRSspYTnnNjIttARPrIdd5V4EGhkGVFmx68qvgjCIjg8QsFB3usdhjqlF92xM/FL8hLWFEZP4YHez5y0t5Dgg==}
+  n8n-workflow@2.50.15:
+    resolution: {integrity: sha512-o38x7+gvGFhtKopprjlJDB9myrE8hJvtt86N2JsM9mVv4bSitRddngGpmOpAQgdvZaWgfUprc/tEp/Hu5Mc8WA==}
     peerDependencies:
       zod: ^4.6.7
 
@@ -922,8 +922,8 @@ packages:
   style-mod@4.1.5:
     resolution: {integrity: sha512-WQ2llCZa9sZSkJA+aOwpg5DkfbAXFKGh//t3MRTBeruFiSBC+GXUmbBzrw3bXyboCWAbtCW9InDfBsXrRD/rAg==}
 
-  tinybench@6.2.5:
-    resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
+  tinybench@6.2.6:
+    resolution: {integrity: sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==}
     engines: {node: '>=20.0.0'}
 
   tinyexec@1.6.0:
@@ -971,8 +971,8 @@ packages:
     resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
-  vite@8.4.4:
-    resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
+  vite@8.4.5:
+    resolution: {integrity: sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -1115,14 +1115,14 @@ snapshots:
     dependencies:
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3
+      '@codemirror/view': 6.44.4
       '@lezer/common': 1.5.7
 
   '@codemirror/language@6.13.1':
     dependencies:
       '@codemirror/state': 6.7.6
       '@codemirror/streamparser': 6.0.0
-      '@codemirror/view': 6.44.3
+      '@codemirror/view': 6.44.4
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.14
@@ -1134,7 +1134,7 @@ snapshots:
 
   '@codemirror/streamparser@6.0.0': {}
 
-  '@codemirror/view@6.44.3':
+  '@codemirror/view@6.44.4':
     dependencies:
       '@codemirror/state': 6.7.6
       crelt: 1.0.7
@@ -1174,12 +1174,12 @@ snapshots:
     dependencies:
       callsites: 3.1.0
 
-  '@n8n/expression-runtime@0.41.11':
+  '@n8n/expression-runtime@0.41.12':
     dependencies:
       '@jitl/quickjs-wasmfile-release-sync': 0.32.0
       '@n8n/errors': 0.17.0
       '@n8n/tournament': 1.17.3
-      '@n8n/utils': 1.57.3
+      '@n8n/utils': 1.57.4
       isolated-vm: 7.0.3
       jmespath: 0.16.0
       js-base64: 3.7.8
@@ -1198,7 +1198,7 @@ snapshots:
       esprima-next: 5.8.4
       recast: 0.22.0
 
-  '@n8n/utils@1.57.3':
+  '@n8n/utils@1.57.4':
     dependencies:
       '@n8n/constants': 0.46.1
       jssha: 3.3.1
@@ -1345,7 +1345,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5))
+      vitest: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@24.19.5))
 
   '@vitest/istanbul-lib-coverage@2.2.0': {}
 
@@ -1353,14 +1353,14 @@ snapshots:
     dependencies:
       '@vitest/istanbul-lib-coverage': 2.2.0
 
-  '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@24.19.5))':
+  '@vitest/mocker@5.1.2(vite@8.4.5(@types/node@24.19.5))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
-      magic-string: 1.5.2
+      magic-string: 1.5.3
     optionalDependencies:
-      vite: 8.4.4(@types/node@24.19.5)
+      vite: 8.4.5(@types/node@24.19.5)
 
   '@vitest/spy@5.1.2': {}
 
@@ -1714,7 +1714,7 @@ snapshots:
 
   luxon@3.7.2: {}
 
-  magic-string@1.5.2:
+  magic-string@1.5.3:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -1740,14 +1740,14 @@ snapshots:
 
   ms@2.1.3: {}
 
-  n8n-workflow@2.50.13(zod@4.6.7):
+  n8n-workflow@2.50.15(zod@4.6.7):
     dependencies:
       '@codemirror/autocomplete': 6.20.0
       '@n8n/constants': 0.46.1
       '@n8n/errors': 0.17.0
-      '@n8n/expression-runtime': 0.41.11
+      '@n8n/expression-runtime': 0.41.12
       '@n8n/tournament': 1.17.3
-      '@n8n/utils': 1.57.3
+      '@n8n/utils': 1.57.4
       ast-types: 0.16.1
       axios: 1.20.0
       esprima-next: 5.8.4
@@ -1899,7 +1899,7 @@ snapshots:
 
   style-mod@4.1.5: {}
 
-  tinybench@6.2.5: {}
+  tinybench@6.2.6: {}
 
   tinyexec@1.6.0: {}
 
@@ -1960,7 +1960,7 @@ snapshots:
 
   uuid@11.1.1: {}
 
-  vite@8.4.4(@types/node@24.19.5):
+  vite@8.4.5(@types/node@24.19.5):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1972,21 +1972,21 @@ snapshots:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)):
+  vitest@5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@24.19.5)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@24.19.5))
+      '@vitest/mocker': 5.1.2(vite@8.4.5(@types/node@24.19.5))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.5.2
+      magic-string: 1.5.3
       obug: 3.0.0
       picomatch: 4.0.7
       std-env: 4.3.0
-      tinybench: 6.2.5
+      tinybench: 6.2.6
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
-      vite: 8.4.4(@types/node@24.19.5)
+      vite: 8.4.5(@types/node@24.19.5)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 24.19.5
