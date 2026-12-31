@@ -98,7 +98,7 @@
   {
     "op": "caption",
     "kind": "deterministic",
-    "description": "Write a line of text on the image — a price, a title, a label. For anything with a layout, use render_template."
+    "description": "Write a line of text on the image — a price, a title, a label."
   },
   {
     "op": "mask",
@@ -123,7 +123,7 @@
   {
     "op": "render_template",
     "kind": "deterministic",
-    "description": "Render an HTML/CSS template once per item of data → one PNG asset per item. Templates: POST /api/v1/templates ({{ var }} placeholders, HTML-escaped; {{{ var }}} raw).",
+    "description": "Render an HTML/CSS template once per item of data → one PNG asset per item. Templates: POST /api/v1/templates ({{ var }} placeholders, HTML-escaped; {{{ var }}} raw). Deprecated: goes on 2027-04-15 and nothing replaces it — https://imagestep.dev/docs/changelog#2026-12-31-render-template.",
     "inputOptional": true
   }
 ]

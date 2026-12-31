@@ -87,7 +87,8 @@ own image's address in **Image URL**, or set **Input** to *Binary File* for a fi
   - **Input** — *Image URL* (the public address of one image, which ImageStep fetches), *Binary File* (the item's
     binary property), *Asset IDs* (`ast_…`, comma-separated; one
     job over all of them — anything else in the field stops the node before it sends a job), or *None*
-    (for `generate` and `render_template`; an op that works on an image stops on it, naming `generate`).
+    (for `generate` and `render_template`; an op that works on an image stops on it, naming `generate`). `render_template` is
+    deprecated and [goes on 2027-04-15](https://imagestep.dev/docs/changelog?utm_source=npm&utm_medium=node-readme#2026-12-31-render-template).
     A new node starts on *Image URL* with an example photo filled in. The node runs once per input item, so a fixed
     address is processed, and charged, once for each. While the field still holds the example, a file the previous node
     outputs is processed instead of it, and `generate` draws from the prompt alone. A node added before 0.1.13 stays at
@@ -206,7 +207,7 @@ ship in the npm package: a self-hosted n8n that installed it from a shell has th
 2. **Google Sheets prompt → `generate` → publish → write the URL back** to the same row.
 
 The longer pipelines — product trio (one upload → cut-out · packshot · web size), the same character
-on every card, the same product in every scene, a template per row — are n8n templates in the
+on every card, the same product in every scene — are n8n templates in the
 open-source [recipes](https://github.com/imagestep/imagestep-sdk/tree/main/recipes), each beside a Node
 script that runs the same pipeline.
 
