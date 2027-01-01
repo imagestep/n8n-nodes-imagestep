@@ -75,7 +75,7 @@ export const CREDENTIAL = "imageStepApi";
 // Every request this package makes names it, the credential test included (imagestep#722): the service logs it, so a key
 // whose only calls are GET /usage says it was this node's credential test. A literal because n8n's rules give a community
 // node no file access to read package.json at run time; the node and credential tests hold it to the package's version.
-export const USER_AGENT = "n8n-nodes-imagestep/0.1.13";
+export const USER_AGENT = "n8n-nodes-imagestep/0.1.14";
 const DEFAULT_BASE_URL = "https://api.imagestep.dev";
 const TERMINAL = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
 
@@ -139,7 +139,7 @@ export function idempotencyKey(ctx: Context, method: string, path: string, body:
  * The checks the node makes itself, before anything of the item is sent (imagestep#1036) — a closed set of codes, and
  * the service keeps exactly this set (`ApiKeyService.LOCAL_CHECKS`; `test/caller-contexts.test.js` holds the two equal).
  * An execution these stop ends with one more catalogue read, marked `execute-failed:<code>` ({@link reportLocalFailure}):
- * the code says which check it was, and nothing of what the item held goes with it.
+ * the code says which check it was, and {@link NodeSettings} what the node was set to; nothing the item held goes with it.
  */
 export const LOCAL_CHECKS = [
   "no-binary", // Input Binary File (or Asset → Upload) and the item carries no file under Binary Property
@@ -167,9 +167,30 @@ export function localCheck<E extends Error>(error: E, check: LocalCheck): E {
  * every execution, before any check of its own — or `load-options`, a dropdown being filled. The service puts it on
  * its usage line, so "executed, then failed inside n8n" (an `execute` read and no POST after it) is told apart from
  * "opened the node, never executed it" (only `load-options` reads). And `execute-failed:<code>` (#1036), the read an
- * execution ends with when one of the node's own checks stopped it, which says which. Nothing else goes with it.
+ * execution ends with when one of the node's own checks stopped it, which says which — beside {@link NodeSettings}.
  */
 export type CallerContext = "execute" | "load-options" | `execute-failed:${LocalCheck}`;
+
+/**
+ * What the node was set to for the item a check stopped (imagestep#1134), sent beside `execute-failed:<check>` as
+ * `X-ImageStep-Node-Settings: version=1.1; resource=op; operation=remove_bg; inputMode=binary`. `no-binary` alone is
+ * reached from a version 1 node's default, a preset, an upload and a new node switched to Binary File, and each is another
+ * thing to fix. Every value is one of the node's own choices — an op or option name, never what a field was filled with:
+ * a setting that is none of them (an expression can put anything in a dropdown) is left out, and the service checks each
+ * again (`ApiKeyService.NodeSettings`; `test/caller-contexts.test.js` holds the sets equal).
+ *
+ * A header of its own, not more text in `X-ImageStep-Context`: a service older than this one ignores a header it does
+ * not know and keeps the check, where a longer context value would fall outside its closed set and lose it.
+ */
+export interface NodeSettings {
+  /** The node version the workflow's node was added at. */
+  version?: string;
+  resource?: string;
+  /** The op of Operation → Run, `preset` for Preset → Run, else the operation itself. */
+  operation?: string;
+  /** Input as it is set — not what the example image made of it. Operation → Run and Preset → Run only. */
+  inputMode?: string;
+}
 
 /**
  * Which n8n instance is calling, as `X-ImageStep-Instance`: a SHA-256 of the instance's id, never the id itself. ImageStep
@@ -197,7 +218,8 @@ async function baseUrl(ctx: Context): Promise<string> {
  * @param ctx n8n function context
  * @param path `/api/v1/...`
  * @param opts `itemIndex` — the input item this write is for, which the key is derived from ({@link idempotencyKey});
- *   `context` — why a catalogue is read ({@link CallerContext}); `once` — sent once, never retried
+ *   `context` — why a catalogue is read ({@link CallerContext}); `settings` — what the stopped node was set to
+ *   ({@link NodeSettings}); `once` — sent once, never retried
  */
 async function apiRequest<T = unknown>(
   ctx: Context,
@@ -210,12 +232,19 @@ async function apiRequest<T = unknown>(
     itemIndex?: number;
     timeoutMs?: number;
     context?: CallerContext;
+    settings?: NodeSettings;
     once?: boolean;
   } = {}
 ): Promise<{ data: T; meta?: PageMeta; replayed: boolean }> {
   const isWrite = method !== "GET" && method !== "HEAD";
   const headers: IDataObject = { Accept: "application/json", "User-Agent": USER_AGENT, ...instanceHeader(ctx) };
   if (opts.context) headers["X-ImageStep-Context"] = opts.context;
+  if (opts.settings) {
+    headers["X-ImageStep-Node-Settings"] = Object.entries(opts.settings)
+      .filter(([, value]) => value)
+      .map(([name, value]) => `${name}=${value}`)
+      .join("; ");
+  }
   if (isWrite) headers["Idempotency-Key"] = opts.idempotencyKey || idempotencyKey(ctx, method, path, opts.body, opts.itemIndex);
   const request: IHttpRequestOptions = {
     method,
@@ -362,11 +391,21 @@ export type BinaryUse = "op" | "preset" | "upload";
  * should come from (imagestep#852). n8n's own assertBinaryData says only that the node "expects the node's input data to
  * contain a binary file": what a new workflow's first run met — Manual Trigger → ImageStep, every default left alone —
  * with no request reaching the service and no next step. Every read of an input binary goes through here.
+ *
+ * The shortest way out comes first (#1134), and it is not the same one everywhere. A file the item carries under another
+ * name needs only that name. Input has Image URL on an op and on a preset, prefilled with an example that runs as it is —
+ * said only when no item carries a file, since the example never stands in for a file some of them have (#1119). Asset →
+ * Upload has no Input: it needs a node that outputs a file, or Upload From URL.
  */
 export function requireBinary(ctx: IExecuteFunctions, itemIndex: number, property: string, from: BinaryUse = "upload"): IBinaryData {
   try {
     return ctx.helpers.assertBinaryData(itemIndex, property);
   } catch {
+    const items = ctx.getInputData();
+    const names = Object.keys(items[itemIndex]?.binary ?? {});
+    const example = items.some((item) => Object.keys(item.binary ?? {}).length)
+      ? "For an image on the web, set Input to Image URL and put its address there."
+      : "The quickest way: set Input to Image URL. It starts on an example photo that works right away; then put your own image's address there.";
     const ways =
       from === "upload"
         ? [
@@ -374,8 +413,8 @@ export function requireBinary(ctx: IExecuteFunctions, itemIndex: number, propert
             "For an image on the web, Asset → Upload From URL needs no file at all."
           ]
         : [
+            example,
             ...(from === "preset" ? ["The preset starts from a prompt (its first step is generate): set Input to None."] : []),
-            "The image is on the web: set Input to Image URL and put its address there.",
             "The image is a file: put a node that outputs one before this node, such as an HTTP Request with Response Format: File.",
             "The image is already in ImageStep: set Input to Asset IDs.",
             ...(from === "op" ? ["To draw an image from text, choose the generate op: it needs no input image."] : [])
@@ -387,7 +426,11 @@ export function requireBinary(ctx: IExecuteFunctions, itemIndex: number, propert
     throw localCheck(
       new NodeOperationError(ctx.getNode(), message, {
         itemIndex,
-        description: [...ways, `If the previous node does output a file under another name, set Binary Property to that name.`].join(" ")
+        description: [
+          ...(names.length ? [`This item has a file under another name: set Binary Property to ${names.join(" or ")}.`] : []),
+          ...ways,
+          ...(names.length ? [] : ["If the previous node does output a file under another name, set Binary Property to that name."])
+        ].join(" ")
       }),
       "no-binary"
     );
@@ -852,11 +895,11 @@ export async function listOps(ctx: Context, context: CallerContext): Promise<OpE
  * execution happened but not what stopped it — and the two people this was written for executed three times and one
  * time, never got past a check, and left. `GET /api/v1/ops` because it is a public path: the line is written for a
  * valid key and nothing is counted on it. Sent once, never retried — on a 429 it waits for no one — and whatever happens
- * to it is swallowed: the execution's own error is the answer the user gets.
+ * to it is swallowed: the execution's own error is the answer the user gets. `settings` is the same item's (#1134).
  */
-export async function reportLocalFailure(ctx: Context, check: LocalCheck): Promise<void> {
+export async function reportLocalFailure(ctx: Context, check: LocalCheck, settings: NodeSettings): Promise<void> {
   try {
-    await apiRequest(ctx, "GET", "/api/v1/ops", { context: `execute-failed:${check}`, once: true, timeoutMs: 5000 });
+    await apiRequest(ctx, "GET", "/api/v1/ops", { context: `execute-failed:${check}`, settings, once: true, timeoutMs: 5000 });
   } catch {
     // the report is a trace for the service, never a second failure for the user
   }

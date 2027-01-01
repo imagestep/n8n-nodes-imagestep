@@ -4,10 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/),
 and before 1.0 a minor version may change the interface.
 
-## Unreleased
+## 0.1.14 — 2026-12-31
 
 ### Changed
 
+- The error for a missing input file names the shortest way out first. Operation → Run and Preset → Run set to Binary File
+  say to set Input to Image URL, which starts on an example photo that works right away. An item that has its file under
+  another name is told which name to put in Binary Property. Asset → Upload still says which node to put before it.
+- The read that reports which of the node's own checks stopped an execution (`GET /api/v1/ops`, since 0.1.12) now also
+  says what the node was set to: `X-ImageStep-Node-Settings: version=1.1; resource=op; operation=remove_bg;
+  inputMode=binary`. These are the node version and the choices made in the Resource, Operation, Op and Input dropdowns;
+  a preset is reported as `preset`, without its name or ID. A value that is not one of the node's own choices is left out.
+  What you typed into a field, file names and prompts are still not sent. ImageStep's usage log keeps the four values.
 - The ImageStep entry in the editor's node panel says what the node does with images. n8n shows one entry for the node and
   its trigger, with the trigger's description, which spoke only of finished jobs.
 

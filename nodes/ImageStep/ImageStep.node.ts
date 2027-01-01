@@ -13,7 +13,7 @@ import type { Failure } from "../../lib/api";
 import { INPUT_OPTIONAL_OPS, NEEDS_IMAGE_OPS, PROMPT_REQUIRED_OPS, STATIC_OPS, presetPromptSlot, toOpOptions } from "../../lib/ops";
 import { assetRef, buildOpJobBody, buildPresetJobBody, jobRef, normaliseIds, parseParameters, pinVersion } from "../../lib/refs";
 import type { Job, JobBody } from "../../lib/refs";
-import { properties } from "./description";
+import { INPUT_MODES, OPERATIONS, RESOURCES, properties } from "./description";
 
 const MAIN = (NodeConnectionTypes && NodeConnectionTypes.Main) || "main";
 
@@ -201,10 +201,11 @@ export class ImageStep implements INodeType {
       }
     };
     await Promise.all(Array.from({ length: Math.min(ITEM_CONCURRENCY, items.length) }, worker));
-    await catalogue.catch(() => {}); // the execution ends with its read answered, a local failure included
+    const ops = await catalogue.catch(() => ({})); // the execution ends with its read answered, a local failure included
     // That read went out before any check ran, so it cannot say what stopped the execution: one more does, with the
-    // check's code and nothing else — once per execution, however many items stopped (#1036).
-    if (stopped) await api.reportLocalFailure(this, stopped.check);
+    // check's code and what the node was set to for that item (#1134) — once per execution, however many items stopped
+    // (#1036): the first of them in item order, whichever of the items running side by side failed first.
+    if (stopped) await api.reportLocalFailure(this, stopped.check, nodeSettings(this, resource, operation, stopped.item, Object.keys(ops)));
     if (failure) throw failure;
     if (lanes.insteadOfExample) {
       // Said in the output panel, not kept quiet: Input reads Image URL, and what ran was the previous node's file.
@@ -224,6 +225,26 @@ export class ImageStep implements INodeType {
     }
     return [results.flat().filter(Boolean)];
   }
+}
+
+/**
+ * What the node is set to for item `i`, for {@link api.reportLocalFailure}: the node's own choices only, so a value an
+ * expression put in a dropdown is never sent. `ops` is the live catalogue's, which may know an op this release does not.
+ * It reads no field that {@link runOne} had not read for this item before the check stopped it, so it cannot fail where
+ * that did not.
+ */
+function nodeSettings(ctx: IExecuteFunctions, resource: string, operation: string, i: number, ops: string[]): api.NodeSettings {
+  const version = String(ctx.getNode().typeVersion);
+  if (!RESOURCES.some((o) => o.value === resource)) return { version };
+  const oneOf = (value: unknown, known: unknown[]) => (known.includes(value) ? String(value) : undefined);
+  if (!OPERATIONS[resource].some((o) => o.value === operation)) return { version, resource };
+  if (resource === "asset" || resource === "job") return { version, resource, operation };
+  return {
+    version,
+    resource,
+    operation: resource === "op" ? oneOf(ctx.getNodeParameter("op", i), [...STATIC_OPS.map((o) => o.op), ...ops]) : "preset",
+    inputMode: oneOf(ctx.getNodeParameter("inputMode", i, "binary"), INPUT_MODES)
+  };
 }
 
 /** A one-at-a-time queue: `run(fn)` starts `fn` once every earlier `fn` has settled, in call order. */

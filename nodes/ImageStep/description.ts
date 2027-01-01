@@ -70,6 +70,9 @@ function inputOptions(noneDescription: string): INodePropertyOptions[] {
   ];
 }
 
+/** The values of Input, as the node names them to the service when a check stops an item (imagestep#1134). */
+export const INPUT_MODES = inputOptions("").map((o) => o.value);
+
 const INPUT_DESCRIPTION = "Where the image(s) to process come from";
 
 /**
